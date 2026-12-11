@@ -3,9 +3,9 @@
 Crucible's central claim is that a verdict about a nondeterministic agent can be
 trusted and investigated. In practice that means three things: a failing trial can be
 reproduced, every observation behind a verdict can be checked, and the scenario
-verdict is a sound statistical statement about many trials. This document states
-precisely what Crucible guarantees in each of these areas, under which conditions,
-and where the guarantees stop.
+verdict is a sound statistical statement about many trials. What follows sets out
+what Crucible guarantees in each of these areas, under which conditions, and where
+the guarantees stop.
 
 Mechanisms are described in [architecture.md](architecture.md). Results of executed
 verification runs are in [verification.md](verification.md).
@@ -33,10 +33,10 @@ Uniform(parent, labels...)  = top 53 bits of Derive(...) / 2^53
 | probabilistic fault firing | `Uniform(trial seed, "fault", rule, scope key, occurrence)` |
 | latency jitter | the same address with a different label |
 
-Decisions are addressed by labels, not drawn from a shared stream. Their values
-therefore do not depend on how many other decisions were taken before them or in what
-order concurrent sessions consumed them. The derivation is defined over bytes and
-can be reproduced in any language. Golden tests pin the labels, because changing one
+Each decision is addressed by its labels instead of being drawn from a shared stream,
+so its value does not depend on how many other decisions were taken before it or on
+the order in which concurrent sessions consumed them. The derivation is defined over
+bytes and can be reproduced in any language. Golden tests pin the labels, because changing one
 would break reproduction of every recorded run.
 
 The run seed is chosen with `--seed` or `trials.seed`, or drawn from the operating
@@ -44,10 +44,10 @@ system's CSPRNG and recorded in the run. Reports and `explain` print it.
 
 ### 1.2 What is not a function of the seed
 
-The agent's own behaviour, including model sampling, its internal concurrency and its
-timing; the responses and state of live upstreams and databases; and wall-clock
-timing. Crucible does not control these. It records them, and it makes the scenarios
-that depend on them reproducible through replay (section 2) rather than through the
+The seed does not determine the agent's own behaviour (model sampling, its internal
+concurrency and its timing), the responses and state of live upstreams and databases,
+or wall-clock timing. Crucible does not control these. It records them, and scenarios
+that depend on them are reproduced through replay (section 2) rather than through the
 seed.
 
 ### 1.3 Live reproduction from a seed
@@ -115,7 +115,7 @@ bound.
 `crucible replay` re-executes the agent against a recorded trial and guarantees the
 following:
 
-- **The recorded target is not trusted by default.** A run directory can come from
+- The recorded target is not trusted by default. A run directory can come from
   anyone, and its bundle names the commands to start, the variables they inherit and
   the secret references to resolve. Replay therefore runs the target and plugins of a
   local environment given with `--env` (upstream declarations, scenarios, redaction
@@ -125,28 +125,28 @@ following:
   anything is resolved or started, and lists what the bundle would run. Every
   decision is written to the audit log (action `replay-target`). `explain` and the
   reports print replay commands with `--env` set to the run's environment.
-- **No system of record is contacted.** Upstream and model-provider responses come
+- No system of record is contacted. Upstream and model-provider responses come
   from the recording. Probes are answered from recorded snapshots. Setup and teardown
   do not run.
-- **Recorded faults are re-applied** to the matched exchanges, with the same client-
+- Recorded faults are re-applied to the matched exchanges, with the same client-
   observable effect. Injected latency is always reproduced. Streamed bodies are
   re-emitted with their recorded chunk timings under `--pacing original` (default),
   or at once under `--pacing fast`.
-- **The recorded schedule is enforced** as a forced prefix. A recorded choice that
-  is not enabled is journaled and makes the schedule not reproducible. It is never
+- The recorded schedule is enforced as a forced prefix. A recorded choice that is
+  not enabled is journaled and makes the schedule not reproducible; it is never
   ignored silently.
-- **Every request is matched or reported.** Within one `(session, upstream)` stream,
+- Every request is matched or reported. Within one `(session, upstream)` stream,
   a live request may match any recorded exchange not yet consumed whose recorded
   predecessors have all been consumed: recorded exchange j follows i when i's
   response was journaled before j's request. Requests a session had in flight
   together may therefore arrive in either order; requests it sent one after another
   must arrive in that order. Among eligible exchanges the first content match in
-  recorded order is taken. A request that matches none is a divergence. The agent receives 502 with `Crucible-Divergence: 1` and a JSON body
-  of field diffs. The divergence is journaled with diffs against the closest recorded
+  recorded order is taken. A request that matches none is a divergence. The agent
+  receives 502 with `Crucible-Divergence: 1` and a JSON body of field diffs. The divergence is journaled with diffs against the closest recorded
   candidate, the trial is aborted with verdict `diverged`, and the command exits 6.
   Recorded exchanges the agent never requested are reported as `missing_request`.
   Crucible never answers an unmatched request with a guessed or nearest response.
-- **The replay is itself a run** with its own run directory and journals, linked to
+- The replay is itself a run, with its own run directory and journals, linked to
   the original (`replayOf`). It presents the original run identity to the agent
   (`CRUCIBLE_RUN_ID`, run seed and label template variables), so recorded requests
   that embed them still match.
@@ -198,34 +198,33 @@ inside a redacted value cannot be told apart by replay.
   in index order as a sequence of their own: a replay of trial 7 alone reports one
   valid outcome. Exploration completeness is not evaluated for a replay of selected
   trials; it belongs to the run that explored.
-- **Exit codes reflect the replayed verdicts, not fidelity alone**: error 4 >
+- Exit codes reflect the replayed verdicts as well as fidelity: error 4 >
   diverged 6 > fail 1 > pass 0, and 2 when nothing was replayed. A faithfully
   reproduced failing trial exits 1. Divergence is the signal that reproduction
   failed.
 
 ## 3. Evidence integrity
 
-- **Every observation is journaled before it is used.** Assertions, analyzers,
+- Every observation is journaled before it is used. Assertions, analyzers,
   reports and `explain` consume the trace built from the journal, never in-memory
   state that was not journaled. Probe snapshots handed to assertions are the redacted
   rows that were journaled, so a live evaluation and a replayed evaluation see the
   same values.
-- **Journals are tamper-evident.** Each line's hash covers the previous hash and the
+- Journals are tamper-evident. Each line's hash covers the previous hash and the
   stored event bytes. The head is recorded in the trial result, and `crucible journal
   verify` checks the chain, gap-free sequence numbers and payload consistency.
   Integrity rests on the head being stored separately (in `result.json`, or in the
   coordinator's database). A journal file rewritten together with its result file is
   not detected.
-- **Crash behaviour.** Journals are flushed per event, so a crash leaves a verifiable
-  prefix. `result.json` is written last, so a trial without it is not recorded and is
+- Journals are flushed per event, so a crash leaves a verifiable prefix. `result.json` is written last, so a trial without it is not recorded and is
   not counted. Locally such a trial is simply missing. In distributed mode its lease
   expires and it is re-executed.
-- **Redaction precedes storage.** Headers, query strings, bodies, snapshot rows,
+- Redaction precedes storage. Headers, query strings, bodies, snapshot rows,
   ingested spans and session output are redacted before they are journaled or stored.
   Redaction is pattern- and key-based. A secret in a form no rule recognizes, that is
   not the literal value of a declared secret reference, is not redacted.
-- **Ground truth versus client view.** For every exchange the journal records
-  separately what the upstream returned and what the client received. `committed` is
+- The journal separates ground truth from the client view: for every exchange it
+  records what the upstream returned and, separately, what the client received. `committed` is
   derived from the upstream side only.
 
 Limits on the observations themselves:
@@ -256,7 +255,7 @@ that matter for statistics:
 
 ### 4.2 Scenario verdict
 
-Only `pass` and `fail` trials are **valid** and enter the statistics. The scenario
+Only `pass` and `fail` trials are *valid* and enter the statistics. The scenario
 verdict is the first rule that applies:
 
 1. `diverged` if any trial diverged.
@@ -296,8 +295,8 @@ SciPy and committed as fixtures; the Go tests do not run Python.
 
 ### 5.1 Order of outcomes and surplus
 
-Stopping rules consume trial outcomes **in trial-index order, as a contiguous
-prefix**. A decision is therefore a function of the ordered outcome sequence. Parallel
+Stopping rules consume trial outcomes in trial-index order, as a contiguous
+prefix. A decision is therefore a function of the ordered outcome sequence. Parallel
 local runs (`trials.parallel`), distributed runs, and runs whose trials completed in
 any order make the same decision as a sequential run with the same outcomes. Trials
 that completed beyond the decision are recorded and listed as `surplus` but do not
@@ -307,15 +306,16 @@ membership: `counted`, `surplus`, `after-gap` or `not-valid`.
 
 ### 5.2 Intervals
 
-- **Wilson score** (default), without continuity correction. Bounds are exactly 0
+- The Wilson score interval (default) is used without continuity correction. Bounds are exactly 0
   at `x = 0` and exactly 1 at `x = n`.
-- **Clopper-Pearson** via beta quantiles: `low = B^-1(a/2; x, n-x+1)`,
+- The Clopper-Pearson interval is computed from beta quantiles: `low = B^-1(a/2; x, n-x+1)`,
   `high = B^-1(1-a/2; x+1, n-x)`. Coverage is at least the nominal confidence for
   every true proportion, at the cost of width.
 
 Confidence defaults to 0.95. At the small n typical of agent trials the intervals are
-wide. With 3 trials all passing, the Wilson 95% interval is roughly [0.44, 1.00].
-That is the intended reading: a handful of passes does not establish reliability.
+wide. With 3 trials all passing, the Wilson 95% interval is roughly [0.44, 1.00], and
+this is intended: a handful of passes does not establish reliability.
+
 ### 5.3 Sequential testing (truncated SPRT)
 
 Configured by `trials.sequential {p0, p1, alpha, beta, minTrials}` with
@@ -336,7 +336,7 @@ accumulated, so equal sequences give bit-identical decisions. Defaults are
 
 Wald's boundaries keep the error rates approximately at `alpha` and `beta` for the
 simple hypotheses p0 and p1. Truncation and the minimum make early decisions more
-conservative, not less. The test says nothing precise about true pass rates strictly
+conservative. The test says nothing precise about true pass rates strictly
 between p1 and p0, where it tends to run to the trial limit. `crucible validate` warns
 when `trials.count` or `minTrials` leaves too little room for an all-pass sequence to
 reach the accept boundary.
@@ -371,7 +371,7 @@ trial where the rule's matcher matched, which the trial results do not record.
 scenario present in both runs for a drop in pass rate. They use exactly the counted
 trials of each report:
 
-- **Test.** One-sided, H1: p_candidate < p_baseline.
+- The test is one-sided, H1: p_candidate < p_baseline.
   - `barnard` (default): Barnard's exact unconditional test with the pooled score
     statistic. The rejection region is the set of outcome pairs whose statistic is at
     least the observed one, decided with exact integer arithmetic, so mathematically
@@ -383,13 +383,13 @@ trials of each report:
     decides ties in floating point and can drop tied pairs. Sample sizes with
     `n_c * n_b > 10^8` are refused; use Fisher there.
   - `fisher`: Fisher's exact test, lower tail, conditional on both margins.
-- **Effect size.** `p_c - p_b` with Newcombe's hybrid score interval (method 10),
+- The effect size is `p_c - p_b` with Newcombe's hybrid score interval (method 10),
   built from the two Wilson intervals at the report confidence.
-- **Multiplicity.** With `fdr > 0` (default 0.05), p-values are Benjamini-Hochberg
+- For multiplicity, with `fdr > 0` (default 0.05), p-values are Benjamini-Hochberg
   adjusted across the compared scenarios, and a regression is flagged when
   `q <= fdr`. This controls the false discovery rate for independent or positively
   dependent tests. With `--fdr 0`, each scenario is tested at `--alpha`.
-- **Not tested.** Scenarios without valid trials on one side are reported but not
+- Scenarios without valid trials on one side are reported but not
   tested. Scenarios present in only one run are listed. A changed scenario
   specification between the runs is noted, and the test still runs.
 
@@ -400,47 +400,47 @@ and is never flagged.
 
 With a coordinator on PostgreSQL and any number of workers:
 
-- **At-least-once execution.** A leased trial whose worker crashes, partitions or
+- Execution is at least once. A leased trial whose worker crashes, partitions or
   stops heartbeating is re-executed after its lease expires by the database clock,
   up to `--max-attempts` (default 3) leases. Clock skew between workers and the
   coordinator does not affect expiry.
-- **Exactly one recorded result per trial.** A completion is accepted only under the
+- Each trial has exactly one recorded result. A completion is accepted only under the
   task's current fencing token, the result row is keyed by the trial, and a retried
   accepted completion is acknowledged without change. A late completion from a worker
   whose lease was taken over is rejected (`stale_fence`). A worker whose heartbeat is
   rejected aborts the trial.
-- **No lost trial.** A trial that exhausts its attempts receives a recorded `error`
+- No trial is lost. A trial that exhausts its attempts receives a recorded `error`
   result ("worker lost N times") with no journal. Nothing is fabricated, and the
   trial counts toward `maxErrors`. The result carries the trial seed a worker would
   have used, derived from the scenario's `trials.seed` when it pins one.
-- **The error budget is enforced.** The coordinator charges `error` and `diverged`
+- The error budget is enforced. The coordinator charges `error` and `diverged`
   verdicts to `trials.maxErrors` in trial-index order over the same contiguous prefix
   the stopping rule consumes. When the budget is exceeded, the scenario stops: its
   pending tasks are cancelled, and trials already leased finish and are recorded as
   surplus. A scenario whose agent cannot be driven at all therefore executes
-  `maxErrors + 1` trials, not its whole budget.
-- **Same decisions as a local run.** The coordinator rebuilds the stopping rule from
+  `maxErrors + 1` trials instead of its whole budget.
+- Decisions are the same as in a local run. The coordinator rebuilds the stopping rule from
   the recorded results in index order on every completion, so the scenario decision
   equals that of a local run with the same seed and the same trial outcomes.
   Nothing about the rule lives outside the database, so a coordinator restart
   continues where it stopped.
-- **Bounded concurrency per target.** Leased trials per concurrency key never exceed
+- Concurrency is bounded per target. Leased trials per concurrency key never exceed
   `limits.maxConcurrentTrials`. The count is taken under the key's row lock.
-- **Cancellation.** Pending tasks are cancelled at once. Leased tasks see
+- On cancellation, pending tasks are cancelled at once. Leased tasks see
   `cancel_requested` on their next heartbeat, and the run becomes `cancelled` when
   none remain leased.
 
-What this does **not** give:
+Distributed execution does not give the following:
 
-- **Exactly-once side effects.** A re-executed trial runs the agent again against the
+- Exactly-once side effects. A re-executed trial runs the agent again against the
   systems of record. The duplicate attempt is confined only by the scenario's own
   measures: `${trial.uid}` (stable across attempts) to namespace created data, and
   idempotent setup and teardown. Scenarios that do not namespace their data can
   observe a previous attempt's effects.
-- **Cancellation of work already leased at a decision.** In sequential scenarios,
+- Cancellation of work already leased at a decision. In sequential scenarios,
   only pending tasks are cancelled when the stopping rule decides. Trials already
   leased run to completion and are recorded as surplus.
-- **Prompt recovery.** A crashed worker's trials wait for lease expiry (`--lease-ttl`,
+- Prompt recovery. A crashed worker's trials wait for lease expiry (`--lease-ttl`,
   default 30s) and then the retry backoff.
 
 ## 7. Summary of limitations
@@ -455,8 +455,8 @@ What this does **not** give:
   order: each still receives its own recorded response and fault, and no divergence
   is reported, but the agent may receive the two responses in the reverse of the
   recorded order.
-- A stalled scheduling decision makes the trial's schedule non-reproducible. This is
-  recorded, not hidden.
+- A stalled scheduling decision makes the trial's schedule non-reproducible, and the
+  trial records this.
 - Journal tamper evidence depends on the separately stored head.
 - Statistical guarantees are those of the named methods under their assumptions:
   trials are treated as independent Bernoulli outcomes. Effects that make trials

@@ -62,7 +62,7 @@ of the local environment named with `--env`; running the target recorded in the 
 directory instead requires `--trust-recorded-target`.
 
 Run directories are created readable by their owner only (directories `0700`, files
-`0600`): they hold captured bodies, probe snapshots of business data and audit
+`0600`) because they hold captured bodies, probe snapshots of business data and audit
 records. Share one deliberately, by copying it or uploading it as a CI artifact.
 
 `SIGINT` or `SIGTERM` cancels the run. Trials in progress are journaled as
@@ -124,12 +124,12 @@ flowchart LR
     W2 --> T2[agent + declared systems]
 ```
 
-- **PostgreSQL** holds all coordinator state. The coordinator is otherwise
+- PostgreSQL holds all coordinator state. The coordinator is otherwise
   stateless, and several coordinator processes may share one database.
-- **Coordinator** (`crucible coordinator`) serves the API on
+- The coordinator (`crucible coordinator`) serves the API on
   `CRUCIBLE_LISTEN_ADDR` (default `127.0.0.1:18200`): HTTPS with HTTP/2 when given a
   certificate, otherwise HTTP/1.1 and h2c.
-- **Workers** (`crucible worker --capacity N`) need to reach the coordinator, the
+- Workers (`crucible worker --capacity N`) need to reach the coordinator, the
   agent, and the systems the scenarios declare. They do not need the database. Secret
   references in environment files are resolved from the worker's own environment,
   so the credentials the agent and probes need must be present on every worker.
@@ -179,7 +179,7 @@ host unless `CRUCIBLE_INSECURE_H2C=true`. The certificate is read at start, so r
 the coordinator after rotating it. A forward proxy configured through `HTTP_PROXY`
 cannot carry h2c between a worker and an `http://` coordinator.
 
-**Worker policy.** A worker executes what holders of the client token submit: the
+A worker executes what holders of the client token submit: the
 commands a bundle names, the variables they inherit, and the secret references it
 resolves. Without a policy the client token is therefore equivalent to shell access
 on every worker. Each worker requires `--policy FILE` (`CRUCIBLE_WORKER_POLICY_FILE`)
@@ -208,9 +208,9 @@ Coordinator flags:
 - `--max-attempts`: leases a trial gets before it is failed or declared dead.
 - `--window`: trials of a sequential scenario enqueued beyond the recorded prefix.
 
-On `SIGINT` or `SIGTERM` the coordinator and the workers shut down and exit 130. A worker stops leasing, gives running trials
-`--shutdown-grace` to finish and upload, and reports the remainder as retryable
-failures. A worker killed outright loses its leases, which the reaper requeues after
+On `SIGINT` or `SIGTERM` the coordinator and the workers shut down and exit 130. A
+worker stops leasing, gives running trials `--shutdown-grace` to finish and upload,
+and reports the remainder as retryable failures. A worker killed outright loses its leases, which the reaper requeues after
 they expire. A subprocess agent started by a killed worker can keep running until its
 own deadline. Its proxy listeners died with the worker, so it cannot reach declared
 upstreams through Crucible.

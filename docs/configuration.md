@@ -4,7 +4,7 @@ Crucible is configured at four layers:
 
 | Layer | Purpose |
 |---|---|
-| Scenario documents | Verification logic. Portable across environments. |
+| Scenario documents | Verification logic, portable across environments. |
 | Environment documents | Bind a scenario to one deployment: a laptop, CI or a staging environment. |
 | Project file `crucible.yaml` | Optional defaults for a repository. |
 | Command-line flags and `CRUCIBLE_*` variables | Per process. |
@@ -96,7 +96,7 @@ scenario's trial budget; a sequential `minTrials` above `N` is clamped to `N`, i
 runs, distributed runs and reports alike, and the archived scenario keeps its declared
 values.
 
-`replay` needs a decision about what it runs: `--env` binds the target and plugins
+`replay` must be told what to run: `--env` binds the target and plugins
 from a local environment file, and `--trust-recorded-target` runs the ones recorded in
 the run's bundle after you have reviewed them. Without either it refuses with exit 3
 and lists what the bundle would run
@@ -270,7 +270,9 @@ arguments, plugin configuration, session input, vars) is a validation error, and
 runtime refuses it as well, also when the reference arrives through a variable.
 Secrets are resolved only where an environment author wrote the reference: upstream
 `headers`, database `dsn`, the http target's `url` and `headers`, the subprocess
-target's `env`, and plugin `env`. Environment `vars` are not secret fields either. Use `${trial.uid}` to namespace data a trial creates (for example
+target's `env`, and plugin `env`. Environment `vars` are not secret fields either.
+
+Use `${trial.uid}` to namespace data a trial creates (for example
 `calendar: team-${trial.uid}`). It is unique per trial and stable across retries of
 the trial and across replays.
 
@@ -317,8 +319,8 @@ do not change the verdict.
 
 ### 6.5 Operations
 
-Operations classify requests by business effect. Analyzers and claim checks depend
-on them.
+Operations classify requests by business effect, and analyzers and claim checks
+depend on them.
 
 ```yaml
 - name: create-event
@@ -467,7 +469,7 @@ error.
 All maps use lowerCamelCase keys. Absent values are `null`, never missing keys. Times
 are milliseconds since trial start.
 
-- **exchange** (`trace[]`, `requests[]`): `id, seq, responseSeq, session, upstream,
+- *exchange* (`trace[]`, `requests[]`): `id, seq, responseSeq, session, upstream,
   sessionSeq, operation, effect, resource, write, idempotent, idempotencyKey,
   method, path, query{k:v}, headers{lowercase:v}, body, json, forwarded, committed,
   commitState, upstreamStatus, upstreamError, status, delivery, outcome,
@@ -480,18 +482,18 @@ are milliseconds since trial start.
   `success`, `failure` or `uncertain`. The built-in analyzers count only confirmed
   commits; `success-claim-without-write` reports an unanswered write as
   "outcome unknown" rather than as a failed write.
-- **fault** (`faults[]`, `exchange.fault`): `rule, type, occurrence, mode, status,
+- *fault* (`faults[]`, `exchange.fault`): `rule, type, occurrence, mode, status,
   forwarded`, plus `exchange` and `session` in `faults[]`.
-- **session**: `key, name, replica, status (completed|failed|timeout|crashed|
+- *session*: `key, name, replica, status (completed|failed|timeout|crashed|
   cancelled), error, output, outputJson, exitCode, claim, startSeq, endSeq`.
-- **claim**: `session, seq, source, final, outcome, summary, effects[{kind, resource,
+- *claim*: `session, seq, source, final, outcome, summary, effects[{kind, resource,
   id, attributes}], data`.
-- **state**: `{before: {probe: [row]}, after: {probe: [row]}}`.
-- **delta**: `{probe: {added: [row], removed: [row], changed: [{key, before, after,
+- *state*: `{before: {probe: [row]}, after: {probe: [row]}}`.
+- *delta*: `{probe: {added: [row], removed: [row], changed: [{key, before, after,
   fields}], unchanged: int}}`.
-- **spans[]**: ingested spans, with `startMs`/`endMs` relative to trial start and
+- *spans[]*: ingested spans, with `startMs`/`endMs` relative to trial start and
   `startUnixMs`/`endUnixMs` absolute.
-- **trial**: `{run, scenario, index, seed, mode}`.
+- *trial*: `{run, scenario, index, seed, mode}`.
 
 Examples:
 

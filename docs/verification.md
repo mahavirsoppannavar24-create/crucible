@@ -1,16 +1,16 @@
 # Verification status
 
-This document records what has been executed against this source tree and what has
-not. It separates three categories:
+What has and has not been executed against this source tree falls into three
+categories:
 
-- **(a)** behaviour verified by automated tests and by running the binaries in a local
+- (a) behaviour verified by automated tests and by running the binaries in a local
   environment;
-- **(b)** integrations implemented against their documentation but not exercised
-  against the live service, because that needs credentials or infrastructure;
-- **(c)** definitions that were not executed at all (container builds, cluster and CI
+- (b) integrations implemented against their documentation but not exercised against
+  the live service, because that needs credentials or infrastructure;
+- (c) definitions that were not executed at all (container builds, cluster and CI
   deployments).
 
-All numbers below come from one verification pass over the current tree.
+Every number below comes from a single verification pass over the current tree.
 
 ## Environment of the pass
 
@@ -49,7 +49,9 @@ CRUCIBLE_TEST_REQUIRE_UV=1 CGO_ENABLED=1 go test -race -p 4 -count=1 ./...
 | 2 | 37 | 1002 | 0 | 1 | 0 |
 | 3 | 37 | 1002 | 0 | 1 | 0 |
 
-The same command without `-race` (one run) gave the same counts. 19 further packages
+One run of the same command without `-race` gave the same counts. A later run with `-race`,
+after one test was added to `examples/booking/calendar`, passed all 37 packages with no
+failures and no data races. Another 19 packages
 have no test files. The one skipped test is `TestBookingExampleLive`
 (`tests/e2e`), which runs the booking example against the Anthropic API and needs
 `ANTHROPIC_API_KEY`; see (b). The slowest packages under `-race` were `tests/e2e`
@@ -57,14 +59,14 @@ have no test files. The one skipped test is `TestBookingExampleLive`
 (11.7 s) and `internal/telemetry` (11.2 s). A full run took 52 to 65 s of wall time
 with `-p 4`.
 
-Python, through `make py-test`: `sdk/python` 80 passed, `examples/booking/agent` 59
-passed, none failed or skipped.
+Python, run through `make py-test`: 80 passed in `sdk/python` and 59 passed in
+`examples/booking/agent`, with none failed or skipped.
 
-The repository contains no Go benchmarks and no formal models. Statistical routines
-are checked against SciPy reference values stored in
-`internal/stats/testdata/scipy_reference.json` as part of the Go suite.
+The repository has no Go benchmarks and no formal models. The Go suite checks the
+statistical routines against SciPy reference values stored in
+`internal/stats/testdata/scipy_reference.json`.
 
-What the suites cover, by area (test counts include subtests):
+Coverage of the suites by area (test counts include subtests):
 
 | Area | Packages | Tests | Notes |
 |---|---|---|---|
@@ -75,15 +77,15 @@ What the suites cover, by area (test counts include subtests):
 | Local execution | `internal/runner`, `store/rundir`, `cli` | 109 | trial lifecycle, cancellation, owner-only run directories, CLI wiring |
 | Distributed execution | `internal/dist`, `store/pgstore`, `store/migrate` | 72 | against PostgreSQL: leasing with fencing, lease expiry, coordinator restart, worker loss, per-target limits, browser-request refusal, migrations |
 | Drivers | `internal/target`, `systems`, `plugin`, `telemetry` | 242 | HTTP, subprocess and plugin targets; SQL and HTTP probes against PostgreSQL and test servers; OTLP ingest |
-| Example and SDK | `examples/booking`, `examples/booking/calendar`, `sdk/python/hostcontract` | 56 | the calendar service against PostgreSQL; the Python SDK driven by the Go plugin host |
+| Example and SDK | `examples/booking`, `examples/booking/calendar`, `sdk/python/hostcontract` | 57 | the calendar service against PostgreSQL; the Python SDK driven by the Go plugin host |
 | End to end | `tests/e2e` | 41 | the built binary with scripted agents: detection of each analyzer's failure, seed reproduction of a concurrency bug, replay of a recorded failure, guard refusal, interrupt and teardown, a distributed run surviving a worker crash, a coordinator over TLS |
 
 ### Binaries exercised by hand
 
-The following was run with the built binary, the example calendar service
-(`examples/booking/calendar`) on a loopback port backed by a fresh PostgreSQL
-database, and the scripted retry agent from `tests/e2e`. Every process and database
-created for it was removed afterwards.
+These checks used the built binary, the example calendar service
+(`examples/booking/calendar`) on a loopback port with a fresh PostgreSQL database
+behind it, and the scripted retry agent from `tests/e2e`. All processes and databases
+created for them were removed afterwards.
 
 | Check | Observed |
 |---|---|
@@ -106,7 +108,7 @@ created for it was removed afterwards.
 | `validate` in `examples/booking`, environments `local` and `ci` | 6 files, 0 errors, 0 warnings |
 | `schema --kind Scenario` | valid JSON Schema (draft 2020-12) |
 
-Configuration errors observed for unconfigured integrations:
+Configuration errors seen when an integration was left unconfigured:
 
 | Missing configuration | Observed |
 |---|---|
@@ -140,10 +142,10 @@ Configuration errors observed for unconfigured integrations:
 
 ## Known limitations found in this pass
 
-These were found and left as documented behaviour rather than changed:
+The pass found the following. Each was documented as behaviour and left unchanged.
 
 - `statistics.compare.alpha` in the project file has no effect, because `fdr` must be
-  above 0 there. Per-scenario testing without adjustment is available as
+  above 0 there. For per-scenario testing without adjustment, use
   `crucible compare --fdr 0 --alpha A`
   ([configuration.md](configuration.md#4-project-crucibleyaml)).
 - Redaction tags do not correlate across the workers of one distributed run, because
@@ -151,10 +153,10 @@ These were found and left as documented behaviour rather than changed:
 - Variables that a subprocess target or plugin inherits through `inheritEnv` are
   passed through but are not added to the redactor, and the built-in patterns cover
   bearer tokens, AWS access key ids and PEM private keys only, so a provider API key
-  passed that way is redacted only if a project or environment rule matches it. Supply credentials through secret
-  references (`env: {NAME: "${env:NAME}"}`) instead.
+  passed that way is redacted only if a project or environment rule matches it. Pass
+  credentials through secret references (`env: {NAME: "${env:NAME}"}`) instead.
 - When the blob store fails while a trial is being recorded, the proxy journals a
   `proxy.blob` note and the trial continues; the affected bodies are missing from the
   recording.
 - The `coordinator` and `worker` commands exit 130 after a signal-requested shutdown,
-  also when the shutdown completed cleanly.
+  even when the shutdown completed cleanly.

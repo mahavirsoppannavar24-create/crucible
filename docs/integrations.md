@@ -1,23 +1,23 @@
 # Integrations
 
-This document describes each external system Crucible talks to: what the
-integration does, which credentials and configuration keys it needs, how
-authentication works, and how failures surface. Field reference and defaults are in
-[configuration.md](configuration.md). Which integrations have been exercised, and
-against what, is recorded in [verification.md](verification.md).
+Crucible talks to the external systems below. For each one this page covers what the
+integration does, the credentials and configuration keys it needs, how authentication
+works and how failures surface. Field reference and defaults are in
+[configuration.md](configuration.md). [verification.md](verification.md) records which
+integrations have been exercised, and against what.
 
-Credentials never appear in documents as literals. Every field that may carry one
+Credentials never appear in documents as literals. Any field that may carry one
 accepts the secret references `${env:NAME}` (an environment variable of the
-executing process) and `${file:PATH}` (a file, trailing newline trimmed). The
-reference is resolved on the machine that executes the trial and never written to
-bundles, journals, reports or logs. Its resolved value is added to the run's
-redaction rules. A reference that does not resolve is a configuration error naming
+executing process) and `${file:PATH}` (a file, with the trailing newline trimmed). The
+reference is resolved on the machine that executes the trial and is never written to
+bundles, journals, reports or logs, and its resolved value is added to the run's
+redaction rules. A reference that does not resolve is a configuration error that names
 it, raised before anything is contacted.
 
 ## 1. The agent under test (target adapters)
 
-The environment declares exactly one target under `spec.target`. All three adapters
-share one contract:
+The environment declares exactly one target under `spec.target`. The three adapters
+follow the same contract:
 
 - Agent misbehaviour (a non-zero exit, a crash, a timeout, a non-2xx answer, an
   invalid claim) becomes the session outcome, which is evaluated.
@@ -31,7 +31,7 @@ one-second resolution), a deadline, the proxy base URL of each upstream, and a W
 
 ### 1.1 Claims
 
-Claims are what the agent says it did. The JSON shape is the same on every channel:
+A claim is the agent's own report of what it did. Every channel uses this JSON shape:
 
 ```json
 {"outcome": "success", "summary": "booked the design review",
@@ -43,9 +43,9 @@ Claims are what the agent says it did. The JSON shape is the same on every chann
 `outcome` is one of `success`, `failure`, `partial`, `pending` or `unknown`. Effect
 `kind` is one of `create`, `update`, `delete` or `action`. Decoding is strict: an
 unknown member (typically a misspelt `effects`) makes the session `failed` with the
-reason, while valid claims around it are still delivered. A session's claim is its
-last `final` claim, or else its last claim. Claims are redacted and journaled as
-they arrive.
+reason, and valid claims around it are still delivered. A session's claim is its
+last `final` claim, or its last claim if none is final. Claims are redacted and
+journaled as they arrive.
 
 ### 1.2 HTTP target
 
@@ -73,13 +73,13 @@ A 2xx response must be a JSON object with only the optional members `output`,
 `claims` (a list of claims) and `status` (`completed` or `failed`). An unknown member
 is a protocol error. A non-2xx response makes the session `failed`, and its body is
 kept as output. A timeout makes the session `timeout`. Redirects are not followed.
-The request goes to the target directly: `HTTP_PROXY` and `HTTPS_PROXY` in Crucible's
-environment are ignored, so no proxy receives the session input or the configured
-headers. Responses are capped at 16 MiB. The request deadline is the earlier of the session
-deadline and `timeout`.
+Crucible sends the request straight to the target and ignores `HTTP_PROXY` and
+`HTTPS_PROXY` in its environment, so no proxy receives the session input or the
+configured headers. Responses are capped at 16 MiB. The request deadline is the earlier
+of the session deadline and `timeout`.
 
-Upstream URLs differ per request because listeners are per trial. A long-running
-agent must therefore use the URLs from the envelope, or use header attribution with
+Listeners are per trial, so the upstream URLs change from one request to the next. A
+long-running agent has to use the URLs from the envelope, or use header attribution with
 fixed `listen` addresses ([configuration.md](configuration.md#53-proxy-and-attribution)).
 
 ### 1.3 Subprocess target
@@ -93,8 +93,8 @@ target:
     inheritEnv: [HOME, PATH]
 ```
 
-One process per session. `command` is an argv list (no shell). Its environment is
-built from nothing but the following:
+Each session gets its own process. `command` is an argv list (no shell). The process
+environment contains only the following:
 
 1. the `inheritEnv` variables present in Crucible's own environment;
 2. `env` (templated, secrets resolved);
@@ -108,18 +108,18 @@ built from nothing but the following:
 6. with telemetry ingest: `OTEL_EXPORTER_OTLP_ENDPOINT`, the OTLP protocol variables
    set to `http/protobuf`, `OTEL_METRICS_EXPORTER=none` and `OTEL_LOGS_EXPORTER=none`.
 
-Standard input is the session input as JSON. The agent appends claims to
-`CRUCIBLE_CLAIMS_FILE` as JSON Lines. Crucible tails the file every 50ms and once more
-after exit. Truncating or replacing the file mid-session fails the session. The
-output is `CRUCIBLE_OUTPUT_FILE` if the agent wrote it, otherwise standard output.
-Standard output and standard error are captured up to 1 MiB each and journaled as
+The session input arrives on standard input as JSON. The agent appends claims to
+`CRUCIBLE_CLAIMS_FILE` as JSON Lines, and Crucible tails the file every 50ms and once
+more after exit. A session fails if the file is truncated or replaced mid-session. The
+output is `CRUCIBLE_OUTPUT_FILE` if the agent wrote it, and standard output if not.
+Standard output and standard error are each captured up to 1 MiB and journaled as
 redacted blobs.
 
 The process runs in its own process group. At the deadline the group receives
-SIGTERM, then SIGKILL after 5 seconds, and once the leader exits the whole group is
+SIGTERM, then SIGKILL after 5 seconds. Once the leader exits, the whole group is
 killed so that grandchildren cannot outlive the session. Exit 0 is `completed`, a
-non-zero exit is `failed`, death by signal is `crashed`, and the deadline is
-`timeout`. Supported on Unix-like systems.
+non-zero exit is `failed`, death by signal is `crashed`, and reaching the deadline is
+`timeout`. This adapter is supported on Unix-like systems.
 
 ### 1.4 Plugin target, probes, steps and extractors
 
@@ -152,14 +152,14 @@ The `session` object of `target/runSession` carries a unique `id` in addition to
 key. A plugin must echo that `id` as `session` in `session/claim`. A bare key is
 accepted only while exactly one session with that key is running.
 
-A plugin is started lazily on first use, once per run, and shared by all trials. It
-must report protocol `"1"` and every capability the environment uses, otherwise the
-run fails with a configuration error. Start and `initialize` are bounded by
-`startTimeout` (default 10s); exceeding it is `unavailable`. A plugin that exits,
-writes a non-JSON line or an oversized line, or answers with neither result nor error
-is killed and not restarted. Its in-flight and later calls fail, and the trial is an
+A plugin is started lazily on first use, once per run, and all trials share it. If it
+does not report protocol `"1"` and every capability the environment uses, the run
+fails with a configuration error. `startTimeout` (default 10s) bounds the start and
+`initialize`, and exceeding it is `unavailable`. A plugin that exits, writes a
+non-JSON line or an oversized line, or answers with neither result nor error is
+killed and not restarted. Its in-flight and later calls fail, and the trial is an
 `error`. On close the host sends `shutdown` and `exit`, waits 5 seconds, then kills
-the process group. `initialize.config` is currently always `{}`. Per-use
+the process group. `initialize.config` is currently always `{}`, and per-use
 configuration travels in the `config` of each call.
 
 Error codes map to Crucible error kinds: `-32601` (missing capability) is a
@@ -188,8 +188,8 @@ nothing and returns `False`.
 
 ## 2. Upstreams: business APIs and model providers
 
-Each dependency the agent reaches is declared once in the environment and listed by
-name in the scenario's `upstreams`:
+Every dependency the agent reaches is declared once in the environment, and the
+scenario lists it by name in `upstreams`:
 
 ```yaml
 upstreams:
@@ -207,12 +207,12 @@ upstreams:
     inject: {env: [ANTHROPIC_BASE_URL]}
 ```
 
-**What it does.** Crucible starts a proxy listener for the upstream and gives the
-agent its URL. Every request is journaled, possibly held by the scheduler, possibly
-faulted, and forwarded to `url`. The agent must take its base URL from the injected
-variable (most SDKs read one, for example `ANTHROPIC_BASE_URL` for Anthropic's).
+Crucible starts a proxy listener for the upstream and gives the agent its URL. Every
+request is journaled, may be held by the scheduler, may be faulted, and is forwarded
+to `url`. The agent must take its base URL from the injected variable (most SDKs read
+one, for example `ANTHROPIC_BASE_URL` for Anthropic's).
 
-**Credentials and auth.** Two options:
+There are two ways to supply credentials and auth:
 
 - The agent sends its own credentials (for example its model API key). They pass
   through the proxy unchanged and are redacted in the journal.
@@ -224,16 +224,16 @@ TLS to the upstream uses the system roots, or `tls.caFile`. `tls.serverName`
 overrides SNI. `tls.insecureSkipVerify` exists for test systems with self-signed
 certificates.
 
-**Guard.** Every upstream needs a non-production designation, or `model-provider`
-together with `kind: llm`. Its host must pass the production-label heuristic and
-`denyHosts`, unless a `guardOverride {pattern, reason}` acknowledges it. Refusals exit
-3 before anything is contacted.
+The guard requires every upstream to have a non-production designation, or
+`model-provider` together with `kind: llm`. Its host must pass the production-label
+heuristic and `denyHosts`, unless a `guardOverride {pattern, reason}` acknowledges it.
+A refusal exits 3 before anything is contacted.
 
-**Failure behaviour.** A transport error (connection refused, TLS failure, timeout
-after `timeout`) is journaled with its class, and the agent receives a 502 with
-delivery `proxy_error`. Whether the agent handles that is what the trial verifies.
-`kind: llm` upstreams are not scheduling points by default, and they are recorded and
-replayed like any other upstream. Model calls replay without contacting the provider.
+On failure, a transport error (connection refused, TLS failure, timeout after
+`timeout`) is journaled with its class, and the agent receives a 502 with delivery
+`proxy_error`. The trial then verifies whether the agent handles it. `kind: llm`
+upstreams are not scheduling points by default, and they are recorded and replayed
+like any other upstream. Model calls replay without contacting the provider.
 
 ## 3. PostgreSQL as a system of record
 
@@ -245,32 +245,31 @@ databases:
     designation: development
 ```
 
-**What it does.** SQL probes read business state, and SQL setup and teardown steps
-prepare and clean it. Connections are made directly to the database (not through the
-proxy) with `pgx`, as a pool of 4 per database, opened lazily.
+SQL probes read business state, and SQL setup and teardown steps prepare and clean
+it. Crucible connects to the database directly (not through the proxy) with `pgx`,
+using a pool of 4 per database that is opened lazily.
 
-**Credentials.** The DSN, normally as a secret reference. The role needs `SELECT` on
-what probes read, plus whatever setup and teardown statements need.
+The credential is the DSN, normally given as a secret reference. The role needs
+`SELECT` on what probes read, plus whatever setup and teardown statements need.
 
-**Guarantees.** A probe is a single statement executed in `BEGIN READ ONLY` and
+A probe is guaranteed to be a single statement executed in `BEGIN READ ONLY` and
 always rolled back. Writes, DDL and `nextval()` fail with SQLSTATE 25006, and
 multi-statement scripts are rejected. A step without arguments uses the simple
-protocol and may contain several statements, all in one committed transaction. With
-arguments it is one prepared statement. String arguments are sent as text and typed
-by PostgreSQL from the placeholder context (use `$1::text` where a numeric argument
-must bind to text).
+protocol and may contain several statements, all in one committed transaction. A step
+with arguments is one prepared statement. String arguments are sent as text, and
+PostgreSQL types them from the placeholder context (use `$1::text` where a numeric
+argument must bind to text).
 
-**Value mapping.** Integers become `int64`. `numeric` becomes `int64` or `float64`
-when that is exact (at most 15 significant digits) and a decimal string otherwise.
-`uuid` becomes its canonical string, `timestamptz` and `date` RFC 3339 UTC strings,
-`bytea` base64, and `json`/`jsonb` decoded values. A `jsonb` integer beyond 2^53
-loses precision. Results are capped at 100,000 rows. Duplicate column names are an
-error.
+Values are mapped as follows. Integers become `int64`. `numeric` becomes `int64` or
+`float64` when that is exact (at most 15 significant digits) and a decimal string
+otherwise. `uuid` becomes its canonical string, `timestamptz` and `date` RFC 3339 UTC
+strings, `bytea` base64, and `json`/`jsonb` decoded values. A `jsonb` integer beyond
+2^53 loses precision. Results are capped at 100,000 rows, and duplicate column names
+are an error.
 
-**Failure behaviour.** A failing probe or setup step is journaled and makes the trial
-an `error`. Teardown failures are journaled as notes and do not change the verdict.
-A DSN that does not resolve is refused by the guard (exit 3, rule `dsn-unresolved`),
-naming the variable.
+A failing probe or setup step is journaled and makes the trial an `error`. Teardown
+failures are journaled as notes and do not change the verdict. The guard refuses a
+DSN that does not resolve (exit 3, rule `dsn-unresolved`) and names the variable.
 
 ## 4. HTTP systems of record
 
@@ -289,12 +288,12 @@ probes:
 
 Paths must be absolute, without dot segments, scheme or host, and are joined under
 the upstream's base path. Redirects are not followed, and `HTTP_PROXY`/`HTTPS_PROXY`
-are ignored (as by the interposition proxy's forwarder), so the configured
-credentials travel only to the host the guard authorized. One request is bounded by the upstream `timeout`, and the probe and
-step timeouts bound it further. Non-2xx responses reach the `rows` expression. If
-the expression fails, the error reports the status and a body snippet. Steps require
-a status in `expectStatus`, by default any 2xx. In `rows`, integers beyond 2^53 come
-back as decimal strings.
+are ignored (as the interposition proxy's forwarder also ignores them), so the
+configured credentials travel only to the host the guard authorized. The upstream
+`timeout` bounds a single request, and the probe and step timeouts bound it further.
+Non-2xx responses reach the `rows` expression. If the expression fails, the error
+reports the status and a body snippet. Steps require a status in `expectStatus`, by
+default any 2xx. In `rows`, integers beyond 2^53 come back as decimal strings.
 
 ## 5. Anthropic API (optional claim extractor)
 
@@ -311,24 +310,24 @@ claims:
     instructions: "The agent books meetings; an event id looks like evt_NNNN."
 ```
 
-**What it does.** After a session ends, its redacted output is sent to the configured
-model with a system prompt that treats the output as untrusted data. The model is
-asked for structured output constrained by a JSON schema of the claim list. The
-resulting claims are journaled with source `llm`. They are evidence about the agent
-only. Assertions and analyzers still check them against the trace and the probes.
+After a session ends, its redacted output is sent to the configured model with a
+system prompt that treats the output as untrusted data. The model is asked for
+structured output constrained by a JSON schema of the claim list. The resulting claims
+are journaled with source `llm`. They are evidence about the agent only, and
+assertions and analyzers still check them against the trace and the probes.
 
-**Credentials and auth.** An Anthropic API key in the variable named by `apiKeyEnv`,
-resolved when the run starts. A missing key is a configuration error naming the
+Authentication uses an Anthropic API key in the variable named by `apiKeyEnv`,
+resolved when the run starts. A missing key is a configuration error that names the
 variable. The extractor uses the official Anthropic Go SDK with environment defaults
 disabled: ambient `ANTHROPIC_BASE_URL` and similar settings are ignored, and the key
 is passed explicitly. The extractor calls the provider directly, not through a
 declared upstream, so these calls are neither faulted nor recorded as exchanges.
 
-**Request.** It uses the model named in the scenario, with no sampling parameters, no
-extended thinking options and no fallback models: claims must be attributable to the
-configured model. The SDK retries twice.
+The request uses the model named in the scenario, with no sampling parameters, no
+extended thinking options and no fallback models, so that claims are attributable to
+the configured model. The SDK retries twice.
 
-**Failure behaviour.** Extraction failure makes the trial an `error`, never a pass:
+If extraction fails, the trial is an `error` and is never counted as a pass:
 
 | Condition | Error kind |
 |---|---|
@@ -353,18 +352,17 @@ can be replayed.
 
 ## 6. OpenTelemetry
 
-**Export of Crucible's spans.** A local `crucible run` exports run and trial spans
-over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` or
+A local `crucible run` exports Crucible's own run and trial spans over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` or
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. Only the `http/protobuf` protocol is
 accepted. `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` disable export.
 `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` override the defaults
 `service.name=crucible` and `service.version=<version>`. The exporter is the
-OpenTelemetry Go `otlptracehttp` exporter, created without explicit options. Its
-endpoint, headers (for collector authentication) and timeouts therefore come from the
-standard `OTEL_EXPORTER_OTLP_*` variables. Export errors are logged as warnings and do
-not affect verdicts.
+OpenTelemetry Go `otlptracehttp` exporter, created without explicit options, so its
+endpoint, headers (for collector authentication) and timeouts come from the standard
+`OTEL_EXPORTER_OTLP_*` variables. Export errors are logged as warnings and do not
+affect verdicts.
 
-**Ingest of the agent's spans.** With
+Crucible can also ingest the agent's spans. With
 
 ```yaml
 telemetry:
@@ -377,26 +375,26 @@ the receiver's endpoint and its `TRACEPARENT`. Spans whose trace id belongs to a
 session are redacted and journaled as `otel.span`, and are available to assertions as
 `spans`. Spans of unknown traces are acknowledged and dropped. Malformed bodies get
 400, oversized bodies (over 64 MiB) 413, and unsupported encodings 415. `/v1/metrics`
-and `/v1/logs` return 404, which is why sessions get the metrics and logs exporters
-set to `none`. Sessions also get `OTEL_EXPORTER_OTLP_PROTOCOL` and
+and `/v1/logs` return 404, so sessions get the metrics and logs exporters set to
+`none`. Sessions also get `OTEL_EXPORTER_OTLP_PROTOCOL` and
 `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` set to `http/protobuf`, the only protocol the
 receiver speaks; these override a gRPC setting in the target's own configuration.
 An agent run under `opentelemetry-instrument` needs the
 `opentelemetry-exporter-otlp-proto-http` package. OpenTelemetry Python does not read
-the `TRACEPARENT` variable by itself: an agent must extract it into its current
+the `TRACEPARENT` variable by itself. An agent must extract it into its current
 context (for example with `opentelemetry.propagate.extract({"traceparent": ...})`),
-or its spans carry other trace ids and are dropped as unknown. The receiver has no authentication and binds loopback by default.
-Span events and links are not journaled.
+or its spans carry other trace ids and are dropped as unknown. The receiver has no
+authentication and binds loopback by default. Span events and links are not journaled.
 
 ## 7. PostgreSQL as the coordinator store
 
-**What it does.** In distributed mode PostgreSQL holds runs, scenarios, tasks and
-attempts, trial results, blobs (`bytea`), workers and the append-only audit log.
-Leasing uses `FOR UPDATE SKIP LOCKED`, and lease expiry uses the database clock.
+In distributed mode PostgreSQL holds runs, scenarios, tasks and attempts, trial
+results, blobs (`bytea`), workers and the append-only audit log. Leasing uses
+`FOR UPDATE SKIP LOCKED`, and lease expiry uses the database clock.
 `LISTEN/NOTIFY` (`crucible_tasks`, `crucible_runs`) wakes long-polls.
 
-**Credentials.** `CRUCIBLE_DATABASE_URL` or `CRUCIBLE_DATABASE_URL_FILE` (a libpq/pgx
-URL). Only the coordinator and `crucible migrate` need it, never workers or clients.
+The credential is `CRUCIBLE_DATABASE_URL` or `CRUCIBLE_DATABASE_URL_FILE` (a libpq/pgx
+URL). Only the coordinator and `crucible migrate` need it; workers and clients never do.
 `crucible migrate up` needs a role that may create the schema objects. The
 coordinator needs only `SELECT`, `INSERT` and `UPDATE` on the tables and `USAGE`,
 `SELECT` and `UPDATE` on the sequences, and should run as a separate role without
@@ -406,9 +404,9 @@ roles. `crucible migrate status` is read-only: on a database that was never migr
 it reports every migration pending and creates nothing, so it works under the
 coordinator's role.
 
-**Failure behaviour.** The coordinator refuses to start when the schema is not
-current, when an applied migration was edited (checksum mismatch), or when the
-database is newer than the binary. `/readyz` fails while the database is unreachable.
+The coordinator refuses to start when the schema is not current, when an applied
+migration was edited (checksum mismatch), or when the database is newer than the
+binary. `/readyz` fails while the database is unreachable.
 Transactions are retried on serialization failure and deadlock. Behind a connection
 pooler in transaction mode, notifications are not delivered, and long-polls fall back
 to polling once per second with correctness unaffected.
@@ -421,7 +419,7 @@ coordinator configured) authenticate with `Authorization: Bearer
 can instead be given as a file with `*_FILE`. Tokens are compared in constant time.
 A coordinator started without both tokens binds only a literal loopback address.
 
-**Transport.** With `--tls-cert` and `--tls-key` (`CRUCIBLE_TLS_CERT_FILE`,
+With `--tls-cert` and `--tls-key` (`CRUCIBLE_TLS_CERT_FILE`,
 `CRUCIBLE_TLS_KEY_FILE`) the coordinator serves HTTPS, TLS 1.2 or later, with HTTP/2
 negotiated by ALPN. The pair is checked at start (matching key, readable PEM, leaf not
 expired) and read once, so restart the coordinator after rotating it. Without TLS it
@@ -433,22 +431,22 @@ knowledge for `http://` URLs and HTTP/2 over TLS for `https://` URLs, trust the 
 roots plus `CRUCIBLE_TLS_CA_FILE`, and refuse to send a token over `http://` to a
 non-loopback host unless `CRUCIBLE_INSECURE_H2C=true`.
 
-**Browser requests are refused.** A request carrying an `Origin` header, or a
+The coordinator refuses browser requests. A request carrying an `Origin` header, or a
 `Sec-Fetch-Site` other than `none`, gets 403 on every path, and no CORS headers are
 ever granted. Every `POST`, including the bodyless cancel and heartbeat, must declare
 `Content-Type: application/json` (a hand-written `curl -X POST .../cancel` needs
 `-H 'Content-Type: application/json'`). A request admitted only because its class has
 no token must come from a loopback peer and address `127.0.0.1`, `[::1]` or
-`localhost`, which defeats DNS rebinding. A request with a valid token is not
+`localhost`, which prevents DNS rebinding. A request with a valid token is not
 Host-checked, so a coordinator with tokens can sit behind a load balancer under any
 name.
 
 A missing or wrong token gets 401 with a hint naming the variable. Stale fences and
 lost leases are 409 responses with the kinds `stale_fence` and `lease_lost`.
 
-**Workers execute what clients submit.** A bundle names the commands a worker starts,
-the variables those processes inherit, and the secret references it resolves. A
-worker therefore requires a policy (`--policy FILE` or `CRUCIBLE_WORKER_POLICY_FILE`)
+Workers execute what clients submit: a bundle names the commands a worker starts, the
+variables those processes inherit, and the secret references it resolves. A worker
+therefore requires a policy (`--policy FILE` or `CRUCIBLE_WORKER_POLICY_FILE`)
 or an explicit `--unrestricted`; with neither it exits 2. Tasks outside the policy are
 refused before anything is started or resolved and are recorded as `error` trials.
 The policy format is in `crucible worker --help` and in
@@ -473,7 +471,7 @@ Two workflows are provided:
   and its Markdown report and comparison are written to the job summary.
   `workflow_dispatch` accepts the agent strategy and the trial count.
 
-To adopt Crucible in another repository, the pattern is the same: start the systems
+Another repository can adopt Crucible the same way: start the systems
 the scenarios need, run `crucible run --env ci --report json,junit,markdown`, upload
 the run directory as an artifact, and pass the previous run's directory to
 `crucible compare` or `crucible run --baseline`.

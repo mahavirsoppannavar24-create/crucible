@@ -8,21 +8,21 @@ configuration is in [configuration.md](configuration.md).
 
 ## 1. Principles
 
-1. **The journal is the truth.** Every trial produces one hash-chained event log.
+1. The journal is the source of truth. Every trial produces one hash-chained event log.
    The trace, assertions, analyzers, reports, explanations and replay are all derived
    from it. If something was not journaled, Crucible treats it as not having happened.
-2. **State comes from systems of record, never from the agent.** Probes read state
+2. State comes from systems of record, never from the agent. Probes read state
    directly, and the proxy observes effects on the wire. Claims are evidence about
    the agent only. The optional model-based claim extractor produces claims, never
    state.
-3. **Determinism from one seed.** Every random decision is a pure function of
+3. All randomness derives from one seed. Every random decision is a pure function of
    `(run seed, scenario, trial index, label, occurrence)`, so it does not depend on
    the order in which other decisions were consumed.
-4. **Refuse rather than guess.** Unknown YAML fields, unmatched replay requests, stale
-   fencing tokens, undeclared or production targets, and edited migrations are
-   errors with positioned, actionable messages.
-5. **No fake operation.** A missing credential or dependency fails with a message
-   naming it. There are no fallbacks to stubs.
+4. Crucible refuses when it would otherwise have to guess. Unknown YAML fields,
+   unmatched replay requests, stale fencing tokens, undeclared or production targets,
+   and edited migrations are errors with positioned, actionable messages.
+5. Crucible does not fake operation. A missing credential or dependency fails with a
+   message naming it. There are no fallbacks to stubs.
 
 ## 2. Components
 
@@ -93,7 +93,7 @@ the optional `Project` (`crucible.yaml`). Decoding is strict: an unknown field i
 positioned error. Durations are kept as strings until structural validation, so a
 malformed duration is still reported with its line and column.
 
-A **bundle** is the immutable set of raw documents a run executes, with an
+A *bundle* is the immutable set of raw documents a run executes, with an
 order-independent digest. It is stored with the run, secrets unresolved. Distributed
 workers reload the bundle and resolve secret references on the machine that executes
 the trial.
@@ -104,7 +104,7 @@ One `journal.jsonl` per trial. Each line is `{"h":"<hex>","e":{event}}` with
 `h = SHA-256(prev || e)` over the stored bytes of `e`, and `prev` is the previous
 line's hash (32 zero bytes before the first line). Because the hash covers the
 stored bytes rather than a re-encoding, any language can verify a journal without
-reproducing Go's JSON encoder. The last hash is the **journal head**, which is
+reproducing Go's JSON encoder. The last hash is the *journal head*, which is
 recorded in the trial result. `crucible journal verify` checks the chain, gap-free
 sequence numbers, and payload-to-kind consistency.
 
@@ -120,10 +120,10 @@ before it is journaled or stored.
 
 `http.response` records both sides of an exchange:
 
-- **Upstream side (ground truth).** Whether the request was forwarded, the
+- The upstream side, which is ground truth: whether the request was forwarded, the
   upstream status or transport error class, headers, captured body, and chunk
   timings of streamed responses.
-- **Client side.** `delivery` is one of `delivered`, `altered`, `synthesized`,
+- The client side: `delivery` is one of `delivered`, `altered`, `synthesized`,
   `withheld`, `reset`, `client_gone`, `proxy_error` or `divergence`. It also records
   the client status, and the client body when that differs from the upstream body.
 
@@ -247,25 +247,25 @@ bounded context.
 | `fail` | an error-severity assertion failed or could not be evaluated, an error-severity analyzer finding was produced, or a session ended `timeout` or `crashed` |
 | `pass` | otherwise; warnings are reported but never change the verdict |
 
-The split between `error` and `fail` is deliberate. An `error` means Crucible could
-not observe the agent properly, and it is excluded from pass-rate statistics, so
+`error` and `fail` are kept apart on purpose. An `error` means Crucible could not
+observe the agent properly, and it is excluded from pass-rate statistics, so
 infrastructure flakiness does not show up as agent unreliability.
 
 ## 5. Interposition
 
 ### 5.1 Topology
 
-Crucible is a **reverse proxy per declared upstream**. The agent is not configured
-with a forward proxy. Instead, each declared upstream's proxy base URL is injected
+Crucible runs one reverse proxy per declared upstream, and the agent is not configured
+with a forward proxy. Each declared upstream's proxy base URL is injected
 into the target through the environment variable names in `inject.env` (for
 example `CALENDAR_URL` or `ANTHROPIC_BASE_URL`), in `CRUCIBLE_UPSTREAMS`, or in the
 HTTP target envelope.
 
 Requests are attributed to sessions in one of two ways:
 
-- **listener** (default): one loopback listener per (session, upstream). The
+- By listener (the default): one loopback listener per (session, upstream). The
   listener a request arrives on identifies its session.
-- **header**: one listener per upstream. The session comes from a
+- By header: one listener per upstream. The session comes from a
   `Crucible-Session` header, which is stripped before forwarding, or from the trace
   id of a `traceparent` that Crucible registered for the session. Use this for
   long-running HTTP targets that cannot take per-session URLs. It is typically
@@ -295,7 +295,7 @@ For every accepted request the proxy performs, in this order:
 7. Tell the scheduler the exchange is done. This happens on every path, including
    errors and client disconnects.
 
-Planning happens **after** the hold. Occurrence counters therefore advance in release
+Planning happens after the hold. Occurrence counters therefore advance in release
 order, which a scheduler makes deterministic, and concurrency scenarios with faults
 stay reproducible.
 
@@ -363,20 +363,19 @@ kind `http`, so model calls pass through. The scheduler keeps, per trial, the se
 live sessions, the held requests per session ordered by `(upstream, sessionSeq,
 exchange id)`, and the requests released but not yet done.
 
-**Barrier.** The scheduler takes a decision only when every live session has a held
-request (or has finished), no released request is still in flight, and nothing
-changed during the `settle` window (default 20ms; any change restarts it). Waiting
-for every session to reach the boundary makes the set of enabled choices a function
-of the agents' behaviour rather than of their speed. That is what makes a schedule
-reproducible. The settle window absorbs parallel tool calls and sessions that are
-just starting.
+The scheduler takes a decision only when every live session has a held request (or has
+finished), no released request is still in flight, and nothing changed during the
+`settle` window (default 20ms; any change restarts it). This barrier makes the
+schedule reproducible: because every session must reach the boundary, the set of
+enabled choices depends on the agents' behaviour and not on their speed. The settle
+window absorbs parallel tool calls and sessions that are just starting.
 
-**Stalls.** A session that computes for longer than `stallTimeout` (default 30s)
-without reaching the boundary, for example during an LLM call, would otherwise block
-everyone. The scheduler then journals `sched.stall` with the busy sessions, decides
-among the held requests, and marks the schedule not reproducible.
+A session that computes for longer than `stallTimeout` (default 30s) without reaching
+the boundary, for example during an LLM call, would otherwise block everyone. In that
+case the scheduler journals `sched.stall` with the busy sessions, decides among the
+held requests, and marks the schedule not reproducible.
 
-**Choices** are written `<session>@<upstream>:<sessionSeq>`. A decision chooses among
+Choices are written `<session>@<upstream>:<sessionSeq>`. A decision chooses among
 the first held request of each session. Within a session, held requests are ordered by
 `(upstream, sessionSeq)`, not by the order in which they reached the scheduler: every
 request a session holds at one moment was sent while the others were unanswered, so
@@ -391,7 +390,7 @@ such requests are released in live arrival order: each still receives its own re
 response and fault, and no divergence is reported, but the agent may receive the two
 responses in the reverse of the recorded order.
 
-**Strategies**
+The scheduler offers four strategies:
 
 - `pct`: probabilistic concurrency testing (Burckhardt, Kothari, Musuvathi,
   Nagarakatte, ASPLOS 2010). Sessions, in declaration order, receive a seeded
@@ -419,9 +418,9 @@ responses in the reverse of the recorded order.
   coordinator enqueue the next prefix from a completed result. Trials run
   sequentially. There is no partial-order reduction.
 
-**Forced prefixes** (exhaustive and replay). At step `i` the scheduler waits for the
-barrier and releases `prefix[i]` if it is enabled. If it is not enabled, the trial
-has left the path: the scheduler journals a note, marks the schedule not
+Exhaustive exploration and replay use forced prefixes. At step `i` the scheduler waits
+for the barrier and releases `prefix[i]` if it is enabled. If it is not enabled, the
+trial has left the path: the scheduler journals a note, marks the schedule not
 reproducible, abandons the rest of the prefix, and continues with its strategy. A
 prefix that is not consumed by the end of the trial is reported the same way.
 
@@ -482,7 +481,7 @@ as sent (`forwarded: true`), as it was journaled live.
 
 ## 8. Verification model
 
-**Probes** read the systems of record. SQL probes run one statement inside a
+Probes read the systems of record. SQL probes run one statement inside a
 `READ ONLY` transaction that is always rolled back. HTTP probes map the response to
 rows with a CEL `rows` expression. Plugin probes call `probe/snapshot`. Rows are
 normalized to JSON-compatible values, redacted, stored and journaled. Assertions see
@@ -490,14 +489,14 @@ the redacted rows, exactly as a replay would. With a `key`, deltas are keyed
 (`added`, `removed`, `changed` with per-field differences, `unchanged`). Without a
 key, they are multiset differences of whole rows.
 
-**Assertions** are CEL expressions compiled once per run, type-checked at validation
+Assertions are CEL expressions compiled once per run, type-checked at validation
 time, with a cost limit of 10 million units per evaluation. Trial-scope assertions
 run once. Session-scope assertions run per session and bind `session`, `claim` (the
 final claim or null) and `requests`. An assertion that cannot be evaluated has not
 passed. For each failure, the values of the expression's top-level operands are
 recorded for `explain`.
 
-**Claims** are what the agent says it did:
+Claims are what the agent says it did:
 `{outcome, summary, effects[{kind, resource, id, attributes}], data, final}`. They
 arrive in structured form through the target channel and are journaled with sequence
 numbers as they arrive, so temporal checks can relate claims to writes. They can also
@@ -505,7 +504,7 @@ be extracted after the session by a CEL expression, a plugin, or an explicitly
 configured Anthropic model. A session's final claim is its last claim marked `final`,
 or else its last claim.
 
-**Analyzers** run on every trial unless disabled:
+Analyzers run on every trial unless disabled:
 
 | Analyzer | Default | Detects |
 |---|---|---|
@@ -526,7 +525,7 @@ the classified trace and never mutate it.
 ## 9. Run loop and statistics
 
 Locally, trials of a scenario run with up to `trials.parallel` in flight. Outcomes
-are fed to the stopping rule (fixed count, or truncated SPRT) **in trial-index order**,
+are fed to the stopping rule (fixed count, or truncated SPRT) in trial-index order,
 as a contiguous prefix. Trials that complete beyond a decision are recorded but
 excluded from the statistics as surplus. Reports compute intervals, pass^k, flake
 classes, failure signatures and fault attribution, and `compare` tests for
@@ -577,7 +576,7 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
-**Lease** (one transaction). Concurrency keys already at their limit are excluded
+Leasing runs in one transaction. Concurrency keys already at their limit are excluded
 up front as a lock-free hint. Up to `4 * max` pending candidates with
 `not_before <= now()` are then selected, ordered by priority and age, `FOR UPDATE SKIP
 LOCKED`. The `target_limits` rows of their keys are locked in key order, and the
@@ -586,33 +585,33 @@ task is set to `leased` with `attempt + 1`, `lease_expires_at = now() + ttl` and
 `fencing_token = nextval('fencing_token_seq')`, and a `task_attempts` row is
 inserted. Lease arithmetic uses only the database clock.
 
-**Heartbeat** every `ttl/3`. It extends the lease only if the token is current, the
-task is leased, and the lease has not already expired by the database clock. It
-returns `cancel_requested`. A rejected heartbeat (`lease_lost`) makes the worker
-abort the trial: a worker never keeps running on an expired lease.
+Workers send a heartbeat every `ttl/3`. It extends the lease only if the token is
+current, the task is leased, and the lease has not already expired by the database
+clock. It returns `cancel_requested`. A rejected heartbeat (`lease_lost`) makes the
+worker abort the trial: a worker never keeps running on an expired lease.
 
-**Complete.** The scenario row and then the task row are locked. The completion is
+On completion, the scenario row and then the task row are locked. The completion is
 rejected with `stale_fence` unless the token is the task's current lease, and the
 attempt is then recorded as `rejected_stale`. Every blob the result references must
 already be stored. The trial result is inserted (its primary key makes a second
 result impossible), and a retry of an accepted completion is acknowledged without
 change. The scenario then advances.
 
-**Advance.** The stopping rule is rebuilt from the recorded results on every call. It
-is fed the verdicts of the contiguous prefix of trial indexes that have a result, in
-index order. Then the next window is enqueued (`--window`, default 32 beyond the
-prefix), or, on a decision, the remaining pending tasks are cancelled. Because no
-rule state lives outside the database, a restarted coordinator continues exactly
-where the previous one stopped. For `exhaustive`, the next task's schedule prefix is
-computed from the completed trial's schedule.
+When the scenario advances, the stopping rule is rebuilt from the recorded results on
+every call. It is fed the verdicts of the contiguous prefix of trial indexes that have
+a result, in index order. Then the next window is enqueued (`--window`, default 32
+beyond the prefix), or, on a decision, the remaining pending tasks are cancelled.
+Because no rule state lives outside the database, a restarted coordinator continues
+exactly where the previous one stopped. For `exhaustive`, the next task's schedule
+prefix is computed from the completed trial's schedule.
 
-**Reaper** every `ttl/2`. It expires leases by the database clock and requeues them
+The reaper runs every `ttl/2`. It expires leases by the database clock and requeues them
 with exponential backoff (base 1s, capped at 32x) or marks them `dead`. A dead or
 finally failed task gets a coordinator-recorded `error` result ("worker lost N
 times") with an empty journal reference. No journal is fabricated.
 
-**Lock order.** Scenario row, then task rows, then `target_limits` rows in sorted
-order, then the run row. Leasing never waits on a task row (`SKIP LOCKED`), and
+Locks are taken in this order: scenario row, task rows, `target_limits` rows in sorted
+order, run row. Leasing never waits on a task row (`SKIP LOCKED`), and
 heartbeats lock one task row only, so no two coordinator transactions can wait on
 each other in a cycle. Deadlock and serialization failures are still retried as a
 safeguard.
@@ -654,7 +653,7 @@ polling every `PollInterval` (1s). Correctness does not depend on notifications.
 
 ## 11. Security model
 
-**Authorization guard.** Before anything is contacted or written:
+The authorization guard checks the following before anything is contacted or written:
 
 - the environment and every upstream and database (whose designation defaults to the
   environment's) must be `development`, `test`, `staging` or `sandbox`;
@@ -677,7 +676,7 @@ nothing is contacted. Database hosts are taken from the DSN as the driver parses
 DSN the driver cannot parse is refused (`dsn-unparsable`) without quoting it. Refusals
 exit 3 with the offending item, the rule and a remedy.
 
-**Redaction.** Built-in rules, which cannot be disabled, cover the headers
+Built-in redaction rules, which cannot be disabled, cover the headers
 `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and `X-Api-Key`; the
 JSON keys `password`, `secret`, `token`, `api_key`, `apiKey`, `access_token`,
 `refresh_token`, `client_secret` and `authorization`; and patterns for bearer tokens,
@@ -689,7 +688,7 @@ runs. Matching is single-pass over the original input, so output does not depend
 rule order. In distributed runs, each worker process has its own run key, so tags do
 not correlate across workers.
 
-**Secrets** enter only through `${env:NAME}` and `${file:PATH}` references in
+Secrets enter only through `${env:NAME}` and `${file:PATH}` references in
 environment fields that accept them (upstream headers, database DSNs, the http
 target's URL and headers, subprocess and plugin `env`), and through `CRUCIBLE_*`
 variables or `*_FILE` files for coordinator credentials. Scenario documents cannot
@@ -698,12 +697,12 @@ unresolved. Error messages printed by the CLI are scrubbed of known credential
 values. URL paths are redacted before they are journaled, so a secret embedded in a
 path is replaced by its tag.
 
-**Untrusted inputs.** A run directory is replayed with the local environment's target
+A run directory is replayed with the local environment's target
 unless the operator trusts the recorded one (section 7). A bundle submitted to a
 coordinator runs only what each worker's policy allows. HTTP probes, steps and the
 http target connect directly and ignore `HTTP_PROXY`.
 
-**Network exposure.** Proxies bind loopback by default. Interposition is not a
+Proxies bind loopback by default. Interposition is not a
 network sandbox: an agent that addresses a host directly instead of the injected base
 URL is neither intercepted nor faulted. `validate` and the guard check what is
 declared, not what the agent does.
@@ -723,42 +722,43 @@ with times relative to the trial start. Span times come from the agent's clock.
 
 ## 13. Decisions and trade-offs
 
-1. **Reverse proxy with base-URL injection** rather than a forward proxy or
-   transparent interception. It works with any SDK that accepts a base URL, needs no
-   TLS interception or CA installation, and gives per-session attribution through
+1. Crucible uses a reverse proxy with base-URL injection rather than a forward proxy
+   or transparent interception. It works with any SDK that accepts a base URL, needs
+   no TLS interception or CA installation, and gives per-session attribution through
    per-session listeners. The cost is that undeclared hosts are not intercepted and
    the agent must take its base URLs from configuration.
-2. **Hash-chained JSONL plus content-addressed blobs.** The log is human-greppable,
-   verifiable in any language, append-only, and leaves a crash-safe prefix, and
-   bodies are deduplicated. The cost is that journals are larger than a binary format.
-3. **Faults planned after the scheduling hold**, so occurrence counting follows the
+2. Journals are hash-chained JSONL plus content-addressed blobs. The log is
+   human-greppable, verifiable in any language, append-only, and leaves a crash-safe
+   prefix, and bodies are deduplicated. The cost is that journals are larger than a
+   binary format.
+3. Faults are planned after the scheduling hold, so occurrence counting follows the
    seeded release order.
-4. **`uncertain` as a first-class fault type**, because commit-then-lose-the-answer
+4. `uncertain` is a first-class fault type, because commit-then-lose-the-answer
    is the failure mode that produces duplicates and false claims.
-5. **PCT plus stateless exhaustive DFS** rather than random delays. PCT gives
-   probabilistic coverage for deeper bugs, and DFS gives complete coverage for small
-   scenarios; both reproduce from a seed or a prefix. There is no partial-order
+5. Interleaving uses PCT plus stateless exhaustive DFS rather than random delays. PCT
+   gives probabilistic coverage for deeper bugs, and DFS gives complete coverage for
+   small scenarios; both reproduce from a seed or a prefix. There is no partial-order
    reduction, and `maxSchedules` bounds cost.
-6. **CEL with typed contexts and cost limits** rather than a general scripting
-   language. It is hermetic, type-checked at validation time, and safe to evaluate on
-   untrusted traces.
-7. **Index-ordered sequential testing.** Determinism costs a little wasted parallel
+6. Expressions use CEL with typed contexts and cost limits rather than a general
+   scripting language. It is hermetic, type-checked at validation time, and safe to
+   evaluate on untrusted traces.
+7. Sequential testing is index-ordered. Determinism costs a little wasted parallel
    work (surplus trials).
-8. **Barnard's test by default** for regressions. It does not condition on the total
+8. Barnard's test is the default for regressions. It does not condition on the total
    number of passes, which a trial design does not fix, and it is more powerful than
    Fisher's test at small n. Fisher is available.
-9. **JSON over HTTP/2 for the coordinator** rather than gRPC. There is no code
+9. The coordinator uses JSON over HTTP/2 rather than gRPC. There is no code
    generation, it is debuggable with curl, and decoding is strict. Schema-enforced
    evolution is given up.
-10. **PostgreSQL leasing** (`SKIP LOCKED`, database-clock expiry, a global fencing
-    sequence) rather than a separate queue. One dependency, and stale writes are
-    detectable by construction.
-11. **Blobs in PostgreSQL `bytea`** in distributed mode. One dependency, sized for
-    journals and bodies within the capture limit. Object storage can be added behind
-    the blob store interface.
-12. **Replay answers probes from recordings and skips setup and teardown**, so replay
+10. Leasing uses PostgreSQL (`SKIP LOCKED`, database-clock expiry, a global fencing
+    sequence) rather than a separate queue. That keeps one dependency, and stale writes
+    are detectable by construction.
+11. In distributed mode, blobs are stored in PostgreSQL `bytea`. This keeps one
+    dependency and is sized for journals and bodies within the capture limit. Object
+    storage can be added behind the blob store interface.
+12. Replay answers probes from recordings and skips setup and teardown, so replay
     never touches a system of record.
-13. **`error` separated from `fail`**, and errors excluded from statistics.
+13. `error` is separated from `fail`, and errors are excluded from statistics.
 
 ## 14. Known limitations
 

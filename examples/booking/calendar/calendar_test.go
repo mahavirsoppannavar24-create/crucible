@@ -537,7 +537,7 @@ func TestHealthEndpoints(t *testing.T) {
 func TestRetryStopsOnNonRetryableErrorsAndSucceedsAfterConflicts(t *testing.T) {
 	serialization := &pgconn.PgError{Code: "40001"}
 	var calls atomic.Int32
-	err := retry(context.Background(), func() error {
+	err := retry(context.Background(), txRetryBudget, func() error {
 		if calls.Add(1) < 4 {
 			return serialization
 		}
@@ -549,19 +549,24 @@ func TestRetryStopsOnNonRetryableErrorsAndSucceedsAfterConflicts(t *testing.T) {
 
 	calls.Store(0)
 	boom := errors.New("syntax error")
-	if err := retry(context.Background(), func() error { calls.Add(1); return boom }); !errors.Is(err, boom) || calls.Load() != 1 {
+	if err := retry(context.Background(), txRetryBudget, func() error { calls.Add(1); return boom }); !errors.Is(err, boom) || calls.Load() != 1 {
 		t.Fatalf("err=%v calls=%d: a non-retryable error must not be retried", err, calls.Load())
 	}
 
 	calls.Store(0)
-	err = retry(context.Background(), func() error { calls.Add(1); return serialization })
-	if !errors.Is(err, errSerialization) || calls.Load() != maxTxAttempts {
-		t.Fatalf("err=%v calls=%d, want errSerialization after %d attempts", err, calls.Load(), maxTxAttempts)
+	budget := 60 * time.Millisecond
+	began := time.Now()
+	err = retry(context.Background(), budget, func() error { calls.Add(1); return serialization })
+	if !errors.Is(err, errSerialization) || calls.Load() < 2 {
+		t.Fatalf("err=%v calls=%d, want errSerialization after several attempts", err, calls.Load())
+	}
+	if spent := time.Since(began); spent > budget+txRetryMaxPause {
+		t.Fatalf("retry ran for %v, want it to stop within its %v budget", spent, budget)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := retry(ctx, func() error { return serialization }); !errors.Is(err, context.Canceled) {
+	if err := retry(ctx, txRetryBudget, func() error { return serialization }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled retry: %v", err)
 	}
 }
@@ -619,5 +624,25 @@ func TestParseIfMatch(t *testing.T) {
 func TestEventETagFormat(t *testing.T) {
 	if got := (event{Version: 7}).etag(); got != `"v7"` {
 		t.Fatalf("etag = %s", got)
+	}
+}
+
+// A retry cannot succeed until the conflicting transaction has finished
+// committing: while that transaction is inside COMMIT, PostgreSQL fails every
+// new attempt on its first write. The retries therefore have to outlast a
+// commit that is waiting on a slow WAL flush.
+func TestRetryOutlastsASlowConflictingCommit(t *testing.T) {
+	serialization := &pgconn.PgError{Code: "40001"}
+	committed := time.Now().Add(600 * time.Millisecond)
+	var calls atomic.Int32
+	err := retry(context.Background(), txRetryBudget, func() error {
+		calls.Add(1)
+		if time.Now().Before(committed) {
+			return serialization
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("retry gave up after %d attempts while the conflicting commit was still in flight: %v", calls.Load(), err)
 	}
 }

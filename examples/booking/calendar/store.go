@@ -16,13 +16,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// maxTxAttempts bounds retries of a transaction that PostgreSQL aborted to
-// preserve serializability. Contention on one slot resolves in one retry per
-// competing writer, so ten attempts cover many dozens of concurrent clients.
-const maxTxAttempts = 10
+// txRetryBudget bounds how long a transaction that PostgreSQL aborted to
+// preserve serializability is retried. The bound is a duration because a
+// retry cannot succeed before the conflicting transaction has finished
+// committing: while that transaction is inside COMMIT (waiting for its WAL
+// flush, for example) PostgreSQL fails every new attempt on its first write.
+// A bound on the number of attempts would be used up within one slow commit.
+const txRetryBudget = 3 * time.Second
+
+// txRetryMaxPause caps the pause between two attempts.
+const txRetryMaxPause = 100 * time.Millisecond
 
 // errSerialization is returned when a transaction kept failing with
-// serialization conflicts; the API answers 503 with Retry-After.
+// serialization conflicts for txRetryBudget; the API answers 503 with
+// Retry-After.
 var errSerialization = errors.New("could not serialize access after repeated conflicts")
 
 // event is the wire and storage representation of a calendar event.
@@ -95,22 +102,28 @@ func retryable(err error) bool {
 // when PostgreSQL aborts it to keep the schedule serializable. fn must be
 // free of side effects outside the transaction.
 func (s *store) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	return retry(ctx, func() error { return s.once(ctx, fn) })
+	return retry(ctx, txRetryBudget, func() error { return s.once(ctx, fn) })
 }
 
 // retry calls attempt until it succeeds, fails with an error that is not
-// retryable, or maxTxAttempts is reached.
-func retry(ctx context.Context, attempt func() error) error {
+// retryable, or the next pause would end after budget has elapsed.
+func retry(ctx context.Context, budget time.Duration, attempt func() error) error {
+	deadline := time.Now().Add(budget)
 	var last error
-	for n := 1; n <= maxTxAttempts; n++ {
+	for n := 0; ; n++ {
 		err := attempt()
 		if err == nil || !retryable(err) {
 			return err
 		}
 		last = err
-		// Jittered, growing pause so that competing transactions do not
-		// collide again in lockstep.
-		pause := time.Duration(1+rand.IntN(n*4)) * time.Millisecond
+		// Jittered pause that doubles up to txRetryMaxPause, so that
+		// competing transactions do not collide again in lockstep and a
+		// slow commit is waited for without a burst of failing attempts.
+		ceiling := min(txRetryMaxPause, 2*time.Millisecond<<min(n, 16))
+		pause := ceiling/2 + rand.N(ceiling/2+1)
+		if time.Now().Add(pause).After(deadline) {
+			break
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
