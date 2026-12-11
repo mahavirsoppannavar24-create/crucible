@@ -114,7 +114,7 @@ func TestOperationClassification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	if len(seen) != 1 || seen[0] != "|/v1/calendars/c/1/events" {
 		// An encoded slash is part of the segment; the decoded path has an
 		// extra segment and must not match the one-segment glob.
@@ -124,7 +124,7 @@ func TestOperationClassification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	if seen[1] != "create|/v1/calendars/c1/events" {
 		t.Fatalf("classification: %v", seen)
 	}
@@ -194,7 +194,7 @@ func TestBasePathAndLocationRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	if loc := resp.Header.Get("Location"); loc != h.base("booker#0")+"/events/evt_1?x=1" {
 		t.Fatalf("Location not rewritten: %s", loc)
 	}
@@ -256,7 +256,7 @@ func TestRequestBodyLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	if resp.StatusCode != http.StatusRequestEntityTooLarge || h.up.requests.Load() != 0 || len(h.notes("proxy.body_too_large")) != 1 {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
@@ -267,7 +267,7 @@ func TestRequestBodyLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("chunked status %d", resp.StatusCode)
 	}
@@ -462,7 +462,7 @@ func TestCloseAbortsHeldAndInFlight(t *testing.T) {
 	go func() {
 		resp, err := h1Client(10 * time.Second).Get(h.base("a#0") + "/json")
 		if err == nil {
-			resp.Body.Close()
+			drain(resp)
 			results <- result{resp.StatusCode, nil}
 			return
 		}
@@ -586,7 +586,7 @@ func TestUpstreamTimeoutAfterSendIsForwarded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp.Body.Close()
+			drain(resp)
 			if resp.StatusCode != http.StatusBadGateway {
 				t.Fatalf("client status %d", resp.StatusCode)
 			}
@@ -719,7 +719,7 @@ func TestSecretsNeverJournaled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	h.exchangeEvents(2)
 	var all bytes.Buffer
 	all.Write(h.j.Buf.Bytes())
@@ -766,14 +766,14 @@ func TestPathSecretsRedacted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		drain(resp)
 	}
 	// Outside the base path: refused with a note, which must not leak either.
 	resp, err := c.Get(strings.TrimSuffix(h.base("booker#0"), "/base") + "/elsewhere/" + url.PathEscape(hook))
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	drain(resp)
 	rq1, _, _ := h.exchangeEvents(1)
 	rq2, _, _ := h.exchangeEvents(2)
 	if want := "/hooks/" + red.(*redact.Redactor).Tag("secret.HOOK_SECRET", hook) + "/fire"; rq1.Request.Path != want {

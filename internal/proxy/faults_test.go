@@ -124,7 +124,7 @@ func TestFaultThrottle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp.Body.Close()
+			drain(resp)
 			if resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "2" {
 				t.Fatalf("got %d Retry-After=%q", resp.StatusCode, resp.Header.Get("Retry-After"))
 			}
@@ -139,7 +139,7 @@ func TestFaultThrottle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp.Body.Close()
+			drain(resp)
 			at, err := http.ParseTime(resp.Header.Get("Retry-After"))
 			if resp.StatusCode != 503 || err != nil {
 				t.Fatalf("got %d Retry-After=%q", resp.StatusCode, resp.Header.Get("Retry-After"))
@@ -242,7 +242,7 @@ func TestFaultUncertainCommitsUpstream(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					resp.Body.Close()
+					drain(resp)
 					if resp.StatusCode != 504 {
 						t.Fatalf("status %d", resp.StatusCode)
 					}

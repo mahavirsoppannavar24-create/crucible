@@ -369,3 +369,12 @@ func exchangeID(t *testing.T, resp *http.Response) uint64 {
 	}
 	return id
 }
+
+// drain reads a response to its end and closes it. A client that closes a
+// body it has not read abandons the exchange (over HTTP/2 it resets the
+// stream), and the proxy then truthfully records the response as
+// client_gone. Tests that assert on a delivered response read it first.
+func drain(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+}
