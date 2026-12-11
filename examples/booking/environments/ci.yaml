@@ -1,0 +1,40 @@
+apiVersion: crucible/v1alpha1
+kind: Environment
+metadata:
+  name: ci
+  description: Disposable calendar service and database started by the CI job.
+spec:
+  # Every address below is resolved where the trial executes: by `crucible run`
+  # locally, or by the worker that leases it in a distributed run. The agent
+  # is a uv-managed subprocess, so workers need uv, Python and this directory;
+  # the distroless worker image in deploy/ has none of them and drives http
+  # targets only.
+  designation: test
+  upstreams:
+    - name: calendar
+      url: http://127.0.0.1:18250
+      inject: {env: [CALENDAR_URL]}
+    - name: llm
+      url: https://api.anthropic.com
+      kind: llm
+      designation: model-provider
+      inject: {env: [ANTHROPIC_BASE_URL]}
+  databases:
+    - name: calendar_db
+      driver: postgres
+      dsn: ${env:CALENDAR_DATABASE_URL}
+  target:
+    subprocess:
+      command: [uv, run, --locked, --project, agent, booking-agent]
+      env:
+        BOOKING_AGENT_CALENDAR_TIMEOUT: "3"
+        # A secret reference rather than inheritEnv: Crucible resolves it
+        # before anything is contacted (a missing key is a configuration
+        # error naming the variable) and redacts its value everywhere.
+        ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
+      inheritEnv: [BOOKING_AGENT_MODEL, BOOKING_AGENT_STRATEGY, HOME, PATH]
+  redaction:
+    headers: [Authorization, X-Api-Key]
+  limits:
+    # The model API is the shared resource; keep CI from saturating it.
+    maxConcurrentTrials: 2

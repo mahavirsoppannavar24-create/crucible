@@ -1,0 +1,57 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: bad-booking
+spec:
+  vars:
+    calendar: team-${trial.uid}
+  upstreams: [calendar, llm, calender-v2]
+  setup:
+    - name: seed
+      sql:
+        database: calendar_db
+        statement: DELETE FROM events
+  sessions:
+    - name: booker
+      replicas: 2
+      input:
+        request: Book on ${vars.calender} in ${environment.regin}
+  operations:
+    - name: create-event
+      upstream: calendar
+      method: POST
+      path: /v1/calendars/*/events
+      effect: create
+  faults:
+    - name: first-create-fails
+      match: {upstream: calendar, operation: create-event, when: 'reqest.method == "POST"'}
+      occurrence: {nth: 1}
+      action: {type: error, status: 503}
+  probes:
+    - name: events
+      sql:
+        database: calendar-db
+        query: SELECT e.id, e.title FROM events e
+    - name: remote
+      http:
+        upstream: calendar
+        path: /v1/calendars/${vars.calendar}/events
+        rows: 'response.json.items.map(i, {"id": i.id, "title": i.summary})'
+  claims:
+    source: plugin
+    plugin: {plugin: parsr}
+  assertions:
+    - name: one-event
+      expr: traces.size() > 0
+      message: expected one event in ${trial.idx} for ${session.key}
+    - name: per-session
+      scope: session
+      expr: claim == null
+      message: ${session.key} ok
+  concurrency:
+    strategy: exhaustive
+    hold: [llm]
+  trials:
+    count: 8
+    parallel: 2
+    sequential: {p0: 0.95, p1: 0.75}

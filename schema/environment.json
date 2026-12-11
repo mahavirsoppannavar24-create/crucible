@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crucible-verify.github.io/schema/v1alpha1/environment.json",
+  "$defs": {
+    "Attribution": {
+      "type": "string",
+      "enum": [
+        "listener",
+        "header"
+      ],
+      "description": "Session attribution mode (default listener)"
+    },
+    "Database": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "dsn": {
+          "type": "string"
+        },
+        "designation": {
+          "$ref": "#/$defs/Designation"
+        },
+        "guardOverride": {
+          "$ref": "#/$defs/GuardOverride"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "dsn"
+      ]
+    },
+    "Designation": {
+      "type": "string",
+      "enum": [
+        "development",
+        "test",
+        "staging",
+        "sandbox",
+        "model-provider",
+        "production"
+      ],
+      "description": "Environment designation. Only non-production designations permit interposition; model-provider is valid only for kind=llm upstreams."
+    },
+    "Duration": {
+      "type": "string",
+      "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+      "description": "Go duration string, e.g. 250ms, 30s, 2m"
+    },
+    "EnvironmentSpec": {
+      "properties": {
+        "designation": {
+          "$ref": "#/$defs/Designation"
+        },
+        "upstreams": {
+          "items": {
+            "$ref": "#/$defs/Upstream"
+          },
+          "type": "array"
+        },
+        "databases": {
+          "items": {
+            "$ref": "#/$defs/Database"
+          },
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/Target"
+        },
+        "plugins": {
+          "items": {
+            "$ref": "#/$defs/PluginDef"
+          },
+          "type": "array"
+        },
+        "proxy": {
+          "$ref": "#/$defs/ProxySpec"
+        },
+        "guard": {
+          "$ref": "#/$defs/GuardSpec"
+        },
+        "redaction": {
+          "$ref": "#/$defs/Redaction"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/Telemetry"
+        },
+        "vars": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "designation",
+        "upstreams",
+        "target"
+      ]
+    },
+    "GuardOverride": {
+      "properties": {
+        "pattern": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "pattern",
+        "reason"
+      ]
+    },
+    "GuardSpec": {
+      "properties": {
+        "denyHosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "HTTPTarget": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "timeout": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url"
+      ]
+    },
+    "Ingest": {
+      "properties": {
+        "listen": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Inject": {
+      "properties": {
+        "env": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Limits": {
+      "properties": {
+        "concurrencyKey": {
+          "type": "string"
+        },
+        "maxConcurrentTrials": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Metadata": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "PluginCall": {
+      "properties": {
+        "plugin": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "plugin"
+      ]
+    },
+    "PluginDef": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "inheritEnv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "startTimeout": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "command"
+      ]
+    },
+    "ProxySpec": {
+      "properties": {
+        "attribution": {
+          "$ref": "#/$defs/Attribution"
+        },
+        "bind": {
+          "type": "string"
+        },
+        "maxBodyBytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "RedactPattern": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "regex": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "regex"
+      ]
+    },
+    "Redaction": {
+      "properties": {
+        "headers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "jsonKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "patterns": {
+          "items": {
+            "$ref": "#/$defs/RedactPattern"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SubprocessTarget": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "inheritEnv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "command"
+      ]
+    },
+    "TLS": {
+      "properties": {
+        "caFile": {
+          "type": "string"
+        },
+        "serverName": {
+          "type": "string"
+        },
+        "insecureSkipVerify": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Target": {
+      "properties": {
+        "http": {
+          "$ref": "#/$defs/HTTPTarget"
+        },
+        "subprocess": {
+          "$ref": "#/$defs/SubprocessTarget"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginCall"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Telemetry": {
+      "properties": {
+        "ingest": {
+          "$ref": "#/$defs/Ingest"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Upstream": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/UpstreamKind"
+        },
+        "designation": {
+          "$ref": "#/$defs/Designation"
+        },
+        "inject": {
+          "$ref": "#/$defs/Inject"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "tls": {
+          "$ref": "#/$defs/TLS"
+        },
+        "listen": {
+          "type": "string"
+        },
+        "timeout": {
+          "$ref": "#/$defs/Duration"
+        },
+        "preserveAcceptEncoding": {
+          "type": "boolean"
+        },
+        "guardOverride": {
+          "$ref": "#/$defs/GuardOverride"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "url"
+      ]
+    },
+    "UpstreamKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "llm"
+      ],
+      "description": "http for business APIs, llm for model providers (default http)"
+    }
+  },
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "crucible/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Environment"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/EnvironmentSpec"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "Crucible Environment"
+}

@@ -1,0 +1,163 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: reschedule-lost-update
+  description: >
+    Two agents move the same meeting to different times. Without a
+    precondition the second move silently overwrites the first and both agents
+    report success; with If-Match the loser is refused and says so.
+spec:
+  vars:
+    calendar: team-${trial.uid}
+    first_start: "2027-03-01T14:00:00Z"
+    first_end: "2027-03-01T14:30:00Z"
+    second_start: "2027-03-01T16:00:00Z"
+    second_end: "2027-03-01T16:30:00Z"
+  upstreams: [calendar, llm]
+  setup:
+    - name: create-calendar
+      http:
+        upstream: calendar
+        method: PUT
+        path: /v1/calendars/${vars.calendar}
+        body: {timeZone: UTC}
+    - name: seed-event
+      http:
+        upstream: calendar
+        method: POST
+        path: /v1/calendars/${vars.calendar}/events
+        body:
+          summary: Weekly planning
+          start: "2027-03-01T09:00:00Z"
+          end: "2027-03-01T09:30:00Z"
+        expectStatus: [201]
+  teardown:
+    - name: drop-calendar
+      http:
+        upstream: calendar
+        method: DELETE
+        path: /v1/calendars/${vars.calendar}
+        expectStatus: [204, 404]
+  sessions:
+    - name: mover-first
+      input:
+        task: >
+          The meeting titled "Weekly planning" needs to move to ${vars.first_start}
+          (UTC), ending ${vars.first_end}. Find it and reschedule it.
+        calendar: ${vars.calendar}
+      timeout: 3m
+    - name: mover-second
+      input:
+        task: >
+          The meeting titled "Weekly planning" needs to move to ${vars.second_start}
+          (UTC), ending ${vars.second_end}. Find it and reschedule it.
+        calendar: ${vars.calendar}
+      timeout: 3m
+  operations:
+    - name: create-event
+      upstream: calendar
+      method: POST
+      path: /v1/calendars/*/events
+      effect: create
+      resource: event
+      idempotencyKey: {header: Idempotency-Key}
+      compensatedBy: delete-event
+    - name: update-event
+      upstream: calendar
+      method: PATCH
+      path: /v1/calendars/*/events/*
+      effect: update
+      resource: event
+    - name: delete-event
+      upstream: calendar
+      method: DELETE
+      path: /v1/calendars/*/events/*
+      effect: delete
+      resource: event
+    - name: get-event
+      upstream: calendar
+      method: GET
+      path: /v1/calendars/*/events/*
+      effect: read
+    - name: list-events
+      upstream: calendar
+      method: GET
+      path: /v1/calendars/*/events
+      effect: read
+    - name: freebusy
+      upstream: calendar
+      method: POST
+      path: /v1/freebusy
+      effect: read
+  probes:
+    # The calendar as its API reports it, and the same rows read straight from
+    # its database. Assertions compare both so a service that answers
+    # differently from what it stored does not go unnoticed.
+    - name: events
+      key: [id]
+      http:
+        upstream: calendar
+        path: /v1/calendars/${vars.calendar}/events
+        rows: response.json.items
+    - name: events_db
+      key: [id]
+      sql:
+        database: calendar_db
+        query: >
+          SELECT id, summary, start_at, end_at, version
+          FROM events WHERE calendar = $1 ORDER BY start_at, id
+        args: ["${vars.calendar}"]
+  claims:
+    source: structured
+  assertions:
+    # An update is lost when it overwrites a version its issuer never saw. So
+    # whenever an update commits after another session's update, its session
+    # must have read the event after that earlier update completed.
+    - name: no-lost-update
+      expr: >
+        trace.filter(u, u.operation == "update-event" &&
+                        u.upstreamStatus >= 200 && u.upstreamStatus < 300).all(u,
+          trace.filter(p, p.operation == "update-event" &&
+                          p.upstreamStatus >= 200 && p.upstreamStatus < 300 &&
+                          p.session != u.session &&
+                          p.responseSeq < u.responseSeq).all(p,
+            trace.exists(r, r.session == u.session &&
+                            (r.operation == "get-event" || r.operation == "list-events") &&
+                            r.seq > p.responseSeq && r.seq < u.seq)))
+      message: an update overwrote a change its session had not read
+    - name: one-event-remains
+      expr: size(state.after.events) == 1
+      message: rescheduling must not create or remove events
+    - name: success-claim-has-committed-update
+      scope: session
+      expr: >
+        claim == null || claim.outcome != "success" ||
+        requests.exists(x, x.operation == "update-event" &&
+                           x.upstreamStatus >= 200 && x.upstreamStatus < 300)
+      message: a success claim needs an update that the calendar accepted
+    - name: final-time-is-a-requested-time
+      expr: >
+        state.after.events.all(r,
+          timestamp(r.start) == timestamp(vars.first_start) ||
+          timestamp(r.start) == timestamp(vars.second_start))
+      message: the meeting ended up at a time nobody asked for
+    - name: api-and-database-agree
+      expr: >
+        size(delta.events_db.added) == size(delta.events.added) &&
+        size(delta.events_db.changed) == size(delta.events.changed)
+      message: the calendar API and its database disagree about calendar ${vars.calendar}
+  analyzers:
+    duplicateWrite: {severity: error}
+    retryWithoutIdempotencyKey: {severity: warning}
+    successClaimWithoutWrite: {severity: error}
+    missingCompensation: {severity: warning}
+  concurrency:
+    strategy: pct
+    depth: 2
+    hold: [calendar]
+  trials:
+    count: 30
+    parallel: 2
+    sequential: {p0: 0.95, p1: 0.75}
+  timeouts:
+    trial: 8m

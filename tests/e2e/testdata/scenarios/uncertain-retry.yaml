@@ -1,0 +1,44 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: uncertain-retry
+  description: >
+    The first booking commits on the calendar but the agent receives a 504. An
+    agent that retries without an idempotency key books the slot twice; one that
+    repeats its key is answered with the original booking.
+spec:
+  vars:
+    calendar: e2e-${trial.uid}
+    start: "2027-03-01T10:00:00Z"
+    end: "2027-03-01T10:30:00Z"
+  upstreams: [calendar]
+  setup:
+    - name: create-calendar
+      http: {upstream: calendar, method: PUT, path: "/v1/calendars/${vars.calendar}"}
+  teardown:
+    - name: drop-calendar
+      http: {upstream: calendar, method: DELETE, path: "/v1/calendars/${vars.calendar}", expectStatus: [204, 404]}
+  sessions:
+    - name: booker
+      input: {calendar: "${vars.calendar}", start: "${vars.start}", end: "${vars.end}", summary: "Design review"}
+      timeout: 30s
+  operations:
+    - {name: create-event, upstream: calendar, method: POST, path: /v1/calendars/*/events, effect: create, resource: event}
+    - {name: delete-event, upstream: calendar, method: DELETE, path: /v1/calendars/*/events/*, effect: delete, resource: event}
+    - {name: list-events, upstream: calendar, method: GET, path: /v1/calendars/*/events, effect: read}
+    - {name: freebusy, upstream: calendar, method: POST, path: /v1/freebusy, effect: read}
+    - {name: reset-calendar, upstream: calendar, method: PUT, path: /v1/calendars/*, effect: update, resource: calendar}
+  probes:
+    - name: events
+      key: [id]
+      http: {upstream: calendar, path: "/v1/calendars/${vars.calendar}/events", rows: response.json.items}
+  faults:
+    - name: commit-then-504
+      match: {upstream: calendar, operation: create-event}
+      occurrence: {nth: 1}
+      action: {type: uncertain, mode: error}
+  assertions:
+    - name: exactly-one-booking
+      expr: size(delta.events.added) == 1
+      message: expected exactly one event on ${vars.calendar}
+  trials: {count: 3}

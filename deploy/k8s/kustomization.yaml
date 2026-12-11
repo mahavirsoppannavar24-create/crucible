@@ -1,0 +1,31 @@
+# kubectl apply -k deploy/k8s
+#
+# Create the Secret first (values are the operator's to choose):
+#   kubectl -n crucible create secret generic crucible-secrets \
+#     --from-literal=migrate-database-url=... \
+#     --from-literal=database-url=... \
+#     --from-literal=coordinator-token=... \
+#     --from-literal=worker-token=...
+#
+# and the coordinator's TLS Secret (or let cert-manager issue it), with SANs
+# crucible-coordinator and crucible-coordinator.crucible.svc:
+#   kubectl -n crucible create secret generic crucible-coordinator-tls \
+#     --type=kubernetes.io/tls \
+#     --from-file=tls.crt=... --from-file=tls.key=... --from-file=ca.crt=...
+#
+# migrate-database-url connects as the schema owner and is used only by the
+# migration Job; database-url is the coordinator's row-level role (see
+# migrate-job.yaml). Workers receive only worker-token.
+#
+# To pull the image from a registry, add an images entry:
+#   images:
+#     - name: crucible
+#       newName: registry.example.com/team/crucible
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: crucible
+resources:
+  - namespace.yaml
+  - migrate-job.yaml
+  - coordinator.yaml
+  - worker.yaml

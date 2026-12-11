@@ -1,0 +1,23 @@
+apiVersion: crucible/v1alpha1
+kind: Environment
+metadata:
+  name: local
+spec:
+  designation: development
+  upstreams:
+    - name: calendar
+      url: http://127.0.0.1:18250
+      inject: {env: [CALENDAR_URL]}
+      headers:
+        Authorization: Bearer ${env:CALENDAR_TOKEN}
+    - name: llm
+      url: https://api.anthropic.com
+      kind: llm
+      designation: model-provider
+      inject: {env: [ANTHROPIC_BASE_URL]}
+  target:
+    subprocess:
+      command: [uv, run, booking-agent]
+      inheritEnv: [ANTHROPIC_API_KEY, PATH, HOME]
+  redaction:
+    headers: [Authorization, X-Api-Key]

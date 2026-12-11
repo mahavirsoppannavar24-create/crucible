@@ -1,0 +1,13 @@
+apiVersion: crucible/v1alpha1
+kind: Project
+metadata:
+  name: booking
+spec:
+  scenarios: [scenarios]
+  environments: environments
+  defaultEnvironment: local
+  defaults:
+    trials: {count: 30}
+  statistics:
+    confidence: 0.95
+    compare: {test: barnard, fdr: 0.05}

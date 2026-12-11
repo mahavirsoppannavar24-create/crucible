@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crucible-verify.github.io/schema/v1alpha1/project.json",
+  "$defs": {
+    "CompareConfig": {
+      "properties": {
+        "test": {
+          "type": "string"
+        },
+        "alpha": {
+          "type": "number"
+        },
+        "fdr": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "CoordinatorRef": {
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url"
+      ]
+    },
+    "Defaults": {
+      "properties": {
+        "trials": {
+          "$ref": "#/$defs/Trials"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "GuardSpec": {
+      "properties": {
+        "denyHosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Metadata": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "PassCriterion": {
+      "properties": {
+        "criterion": {
+          "type": "string"
+        },
+        "minRate": {
+          "type": "number"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "ProjectSpec": {
+      "properties": {
+        "scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "environments": {
+          "type": "string"
+        },
+        "defaultEnvironment": {
+          "type": "string"
+        },
+        "runDir": {
+          "type": "string"
+        },
+        "defaults": {
+          "$ref": "#/$defs/Defaults"
+        },
+        "statistics": {
+          "$ref": "#/$defs/Statistics"
+        },
+        "guard": {
+          "$ref": "#/$defs/GuardSpec"
+        },
+        "redaction": {
+          "$ref": "#/$defs/Redaction"
+        },
+        "reports": {
+          "$ref": "#/$defs/Reports"
+        },
+        "coordinator": {
+          "$ref": "#/$defs/CoordinatorRef"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "RedactPattern": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "regex": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "regex"
+      ]
+    },
+    "Redaction": {
+      "properties": {
+        "headers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "jsonKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "patterns": {
+          "items": {
+            "$ref": "#/$defs/RedactPattern"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Reports": {
+      "properties": {
+        "formats": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Sequential": {
+      "properties": {
+        "p0": {
+          "type": "number"
+        },
+        "p1": {
+          "type": "number"
+        },
+        "alpha": {
+          "type": "number"
+        },
+        "beta": {
+          "type": "number"
+        },
+        "minTrials": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "p0",
+        "p1"
+      ]
+    },
+    "Statistics": {
+      "properties": {
+        "confidence": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "string"
+        },
+        "compare": {
+          "$ref": "#/$defs/CompareConfig"
+        },
+        "passK": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Trials": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "parallel": {
+          "type": "integer"
+        },
+        "sequential": {
+          "$ref": "#/$defs/Sequential"
+        },
+        "pass": {
+          "$ref": "#/$defs/PassCriterion"
+        },
+        "maxErrors": {
+          "type": "integer"
+        },
+        "seed": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "crucible/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Project"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/ProjectSpec"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "Crucible Project"
+}

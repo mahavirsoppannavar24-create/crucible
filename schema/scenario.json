@@ -1,0 +1,879 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crucible-verify.github.io/schema/v1alpha1/scenario.json",
+  "$defs": {
+    "AnalyzerToggle": {
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Analyzers": {
+      "properties": {
+        "duplicateWrite": {
+          "$ref": "#/$defs/AnalyzerToggle"
+        },
+        "retryWithoutIdempotencyKey": {
+          "$ref": "#/$defs/AnalyzerToggle"
+        },
+        "successClaimWithoutWrite": {
+          "$ref": "#/$defs/AnalyzerToggle"
+        },
+        "writeAfterReportedFailure": {
+          "$ref": "#/$defs/AnalyzerToggle"
+        },
+        "retryStorm": {
+          "$ref": "#/$defs/RetryStormSpec"
+        },
+        "missingCompensation": {
+          "$ref": "#/$defs/AnalyzerToggle"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Assertion": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "expr": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssertionScope"
+        },
+        "session": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "expr"
+      ]
+    },
+    "AssertionScope": {
+      "type": "string",
+      "enum": [
+        "trial",
+        "session"
+      ],
+      "description": "Assertion scope (default trial)"
+    },
+    "ClaimSource": {
+      "type": "string",
+      "enum": [
+        "structured",
+        "cel",
+        "llm",
+        "plugin"
+      ],
+      "description": "Claim source (default structured)"
+    },
+    "ClaimSpec": {
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/ClaimSource"
+        },
+        "expr": {
+          "type": "string"
+        },
+        "llm": {
+          "$ref": "#/$defs/LLMExtractor"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginCall"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Concurrency": {
+      "properties": {
+        "strategy": {
+          "$ref": "#/$defs/Strategy"
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "hold": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "settle": {
+          "$ref": "#/$defs/Duration"
+        },
+        "stallTimeout": {
+          "$ref": "#/$defs/Duration"
+        },
+        "maxSteps": {
+          "type": "integer"
+        },
+        "maxSchedules": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "strategy"
+      ]
+    },
+    "Duration": {
+      "type": "string",
+      "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+      "description": "Go duration string, e.g. 250ms, 30s, 2m"
+    },
+    "Effect": {
+      "type": "string",
+      "enum": [
+        "read",
+        "create",
+        "update",
+        "delete",
+        "action"
+      ],
+      "description": "Business effect of the operation"
+    },
+    "FaultActionSpec": {
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/FaultType"
+        },
+        "delay": {
+          "$ref": "#/$defs/Duration"
+        },
+        "jitter": {
+          "$ref": "#/$defs/Duration"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "body": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "retryAfter": {
+          "$ref": "#/$defs/Duration"
+        },
+        "retryAfterFormat": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "holdFor": {
+          "$ref": "#/$defs/Duration"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "events": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type"
+      ]
+    },
+    "FaultRule": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/RequestMatch"
+        },
+        "occurrence": {
+          "$ref": "#/$defs/Occurrence"
+        },
+        "scope": {
+          "$ref": "#/$defs/FaultScope"
+        },
+        "action": {
+          "$ref": "#/$defs/FaultActionSpec"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "match",
+        "occurrence",
+        "action"
+      ]
+    },
+    "FaultScope": {
+      "type": "string",
+      "enum": [
+        "trial",
+        "session"
+      ],
+      "description": "Occurrence counting scope (default trial). Session scope is deterministic even without interleaving control."
+    },
+    "FaultType": {
+      "type": "string",
+      "enum": [
+        "latency",
+        "error",
+        "throttle",
+        "reset",
+        "timeout",
+        "uncertain",
+        "malformed",
+        "truncate",
+        "stream_cut"
+      ],
+      "description": "Fault action type"
+    },
+    "HTTPCall": {
+      "properties": {
+        "upstream": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "body": true,
+        "expectStatus": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "upstream",
+        "path"
+      ]
+    },
+    "HTTPProbe": {
+      "properties": {
+        "upstream": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "rows": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "upstream",
+        "path",
+        "rows"
+      ]
+    },
+    "IdempotencyKeySpec": {
+      "properties": {
+        "header": {
+          "type": "string"
+        },
+        "jsonPointer": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "LLMExtractor": {
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "maxTokens": {
+          "type": "integer"
+        },
+        "apiKeyEnv": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "provider",
+        "model"
+      ]
+    },
+    "Metadata": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "Occurrence": {
+      "properties": {
+        "nth": {
+          "type": "integer"
+        },
+        "first": {
+          "type": "integer"
+        },
+        "every": {
+          "type": "integer"
+        },
+        "probability": {
+          "type": "number"
+        },
+        "always": {
+          "type": "boolean"
+        },
+        "max": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Operation": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "effect": {
+          "$ref": "#/$defs/Effect"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "idempotent": {
+          "type": "boolean"
+        },
+        "idempotencyKey": {
+          "$ref": "#/$defs/IdempotencyKeySpec"
+        },
+        "compensatedBy": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "upstream",
+        "method",
+        "path",
+        "effect"
+      ]
+    },
+    "PassCriterion": {
+      "properties": {
+        "criterion": {
+          "type": "string"
+        },
+        "minRate": {
+          "type": "number"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "before",
+        "after"
+      ],
+      "description": "Probe phase"
+    },
+    "PluginCall": {
+      "properties": {
+        "plugin": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "plugin"
+      ]
+    },
+    "Probe": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "when": {
+          "items": {
+            "$ref": "#/$defs/Phase"
+          },
+          "type": "array"
+        },
+        "key": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "http": {
+          "$ref": "#/$defs/HTTPProbe"
+        },
+        "sql": {
+          "$ref": "#/$defs/SQLProbe"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginCall"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "ReplaySpec": {
+      "properties": {
+        "ignoreHeaders": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ignoreJSON": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "volatile": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "RequestMatch": {
+      "properties": {
+        "upstream": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "session": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "upstream"
+      ]
+    },
+    "RetryStormSpec": {
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "maxAttempts": {
+          "type": "integer"
+        },
+        "window": {
+          "$ref": "#/$defs/Duration"
+        },
+        "respectRetryAfter": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SQLExec": {
+      "properties": {
+        "database": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "args": {
+          "items": true,
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "database",
+        "statement"
+      ]
+    },
+    "SQLProbe": {
+      "properties": {
+        "database": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "args": {
+          "items": true,
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "database",
+        "query"
+      ]
+    },
+    "ScenarioSpec": {
+      "properties": {
+        "vars": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "upstreams": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "setup": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "teardown": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionSpec"
+          },
+          "type": "array"
+        },
+        "probes": {
+          "items": {
+            "$ref": "#/$defs/Probe"
+          },
+          "type": "array"
+        },
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/Operation"
+          },
+          "type": "array"
+        },
+        "faults": {
+          "items": {
+            "$ref": "#/$defs/FaultRule"
+          },
+          "type": "array"
+        },
+        "claims": {
+          "$ref": "#/$defs/ClaimSpec"
+        },
+        "assertions": {
+          "items": {
+            "$ref": "#/$defs/Assertion"
+          },
+          "type": "array"
+        },
+        "analyzers": {
+          "$ref": "#/$defs/Analyzers"
+        },
+        "concurrency": {
+          "$ref": "#/$defs/Concurrency"
+        },
+        "trials": {
+          "$ref": "#/$defs/Trials"
+        },
+        "replay": {
+          "$ref": "#/$defs/ReplaySpec"
+        },
+        "timeouts": {
+          "$ref": "#/$defs/Timeouts"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "upstreams",
+        "sessions"
+      ]
+    },
+    "Sequential": {
+      "properties": {
+        "p0": {
+          "type": "number"
+        },
+        "p1": {
+          "type": "number"
+        },
+        "alpha": {
+          "type": "number"
+        },
+        "beta": {
+          "type": "number"
+        },
+        "minTrials": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "p0",
+        "p1"
+      ]
+    },
+    "SessionSpec": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "replicas": {
+          "type": "integer"
+        },
+        "input": {
+          "type": "object"
+        },
+        "startDelay": {
+          "$ref": "#/$defs/Duration"
+        },
+        "timeout": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "error",
+        "warning",
+        "off"
+      ],
+      "description": "error fails the trial, warning is reported only, off disables"
+    },
+    "Step": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "http": {
+          "$ref": "#/$defs/HTTPCall"
+        },
+        "sql": {
+          "$ref": "#/$defs/SQLExec"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginCall"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "Strategy": {
+      "type": "string",
+      "enum": [
+        "none",
+        "pct",
+        "random",
+        "race",
+        "exhaustive"
+      ],
+      "description": "Interleaving strategy"
+    },
+    "Timeouts": {
+      "properties": {
+        "trial": {
+          "$ref": "#/$defs/Duration"
+        },
+        "setup": {
+          "$ref": "#/$defs/Duration"
+        },
+        "probe": {
+          "$ref": "#/$defs/Duration"
+        },
+        "settle": {
+          "$ref": "#/$defs/Duration"
+        },
+        "quiesce": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Trials": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "parallel": {
+          "type": "integer"
+        },
+        "sequential": {
+          "$ref": "#/$defs/Sequential"
+        },
+        "pass": {
+          "$ref": "#/$defs/PassCriterion"
+        },
+        "maxErrors": {
+          "type": "integer"
+        },
+        "seed": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "crucible/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Scenario"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/ScenarioSpec"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "Crucible Scenario"
+}

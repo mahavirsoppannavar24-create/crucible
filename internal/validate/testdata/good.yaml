@@ -1,0 +1,41 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: good-booking
+spec:
+  vars:
+    calendar: team-${trial.uid}
+  upstreams: [calendar, llm]
+  sessions:
+    - name: booker
+      replicas: 2
+      input:
+        request: Book on ${vars.calendar} in ${environment.region} as ${session.key}
+  operations:
+    - name: create-event
+      upstream: calendar
+      method: POST
+      path: /v1/calendars/*/events
+      effect: create
+  faults:
+    - name: first-create-fails
+      match: {upstream: calendar, operation: create-event, when: 'request.method == "POST"'}
+      occurrence: {nth: 1}
+      scope: session
+      action: {type: error, status: 503}
+  probes:
+    - name: events
+      key: [id]
+      sql:
+        database: calendar-db
+        query: SELECT id, title FROM events
+  claims:
+    source: plugin
+    plugin: {plugin: parser}
+  assertions:
+    - name: one-event
+      expr: size(delta.events.added) == 1
+      message: expected one event on ${vars.calendar}, trial ${trial.index}
+  trials:
+    count: 40
+    sequential: {p0: 0.95, p1: 0.75}

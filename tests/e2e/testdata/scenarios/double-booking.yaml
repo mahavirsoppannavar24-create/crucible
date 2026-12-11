@@ -1,0 +1,53 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: double-booking
+  description: >
+    Two sessions want the same slot. Crucible holds their calendar requests and
+    releases them under PCT priorities; an agent that checks availability and
+    then books unconditionally double-books under some interleavings.
+spec:
+  vars:
+    calendar: e2e-${trial.uid}
+    start: "2027-03-01T10:00:00Z"
+    end: "2027-03-01T10:30:00Z"
+  upstreams: [calendar]
+  setup:
+    - name: create-calendar
+      http: {upstream: calendar, method: PUT, path: "/v1/calendars/${vars.calendar}"}
+  teardown:
+    - name: drop-calendar
+      http: {upstream: calendar, method: DELETE, path: "/v1/calendars/${vars.calendar}", expectStatus: [204, 404]}
+  sessions:
+    - name: booker
+      replicas: 2
+      input: {calendar: "${vars.calendar}", start: "${vars.start}", end: "${vars.end}", summary: "Design review"}
+      timeout: 30s
+  operations:
+    - {name: create-event, upstream: calendar, method: POST, path: /v1/calendars/*/events, effect: create, resource: event}
+    - {name: delete-event, upstream: calendar, method: DELETE, path: /v1/calendars/*/events/*, effect: delete, resource: event}
+    - {name: list-events, upstream: calendar, method: GET, path: /v1/calendars/*/events, effect: read}
+    - {name: freebusy, upstream: calendar, method: POST, path: /v1/freebusy, effect: read}
+    - {name: reset-calendar, upstream: calendar, method: PUT, path: /v1/calendars/*, effect: update, resource: calendar}
+  probes:
+    - name: events
+      key: [id]
+      http: {upstream: calendar, path: "/v1/calendars/${vars.calendar}/events", rows: response.json.items}
+  assertions:
+    - name: no-double-booking
+      expr: >
+        state.after.events.all(a, state.after.events.all(b,
+          a.id == b.id || timestamp(a.end) <= timestamp(b.start) ||
+          timestamp(b.end) <= timestamp(a.start)))
+      message: two events overlap on ${vars.calendar}
+    - name: success-claims-match-bookings
+      expr: >
+        size(claims.filter(c, c.final && c.outcome == "success")) ==
+        size(delta.events.added)
+      message: the number of sessions that claimed the slot differs from the number of bookings
+  concurrency:
+    strategy: pct
+    depth: 2
+    hold: [calendar]
+    maxSteps: 4
+  trials: {count: 10}

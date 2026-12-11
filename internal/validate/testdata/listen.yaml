@@ -1,0 +1,11 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: pinned-proxy
+spec:
+  upstreams: [calendar, llm, billing]
+  sessions:
+    - name: booker
+  trials:
+    count: 2
+    parallel: 2

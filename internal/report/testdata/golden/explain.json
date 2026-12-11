@@ -1,0 +1,665 @@
+{
+  "trial": {
+    "key": "20261201T090000Z-00000001/book-appointment/0",
+    "verdict": "fail",
+    "reason": "assertion one-booking-per-customer failed; analyzer duplicate-write",
+    "seed": "0x0e47b4081bd05efb",
+    "attempt": 1,
+    "mode": "live",
+    "journalHead": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "signature": [
+      "analyzer:duplicate-write",
+      "assert:one-booking-per-customer"
+    ],
+    "faultsFired": [
+      "drop-create",
+      "slow-slots"
+    ],
+    "durationMs": 2340
+  },
+  "timeline": [
+    {
+      "seq": 2,
+      "kind": "step",
+      "text": "setup step reset-calendar (http) ok",
+      "data": {
+        "name": "reset-calendar",
+        "phase": "setup",
+        "kind": "http",
+        "ok": true,
+        "durationNs": 12000000
+      }
+    },
+    {
+      "seq": 3,
+      "kind": "snapshot",
+      "text": "snapshot before events: 1 row",
+      "data": {
+        "phase": "before",
+        "probe": "events",
+        "rows": 1
+      }
+    },
+    {
+      "seq": 4,
+      "kind": "session.start",
+      "session": "booker#0",
+      "text": "session started"
+    },
+    {
+      "seq": 5,
+      "kind": "session.start",
+      "session": "booker#1",
+      "text": "session started"
+    },
+    {
+      "seq": 6,
+      "kind": "request",
+      "session": "booker#0",
+      "exchange": 1,
+      "text": "#1 GET /v1/slots -> calendar [list-slots, read]",
+      "data": {
+        "id": 1,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "GET",
+        "path": "/v1/slots",
+        "operation": "list-slots",
+        "effect": "read",
+        "resource": "slot",
+        "idempotent": true,
+        "fault": {
+          "rule": "slow-slots",
+          "type": "latency",
+          "occurrence": 1,
+          "delay": 300000000,
+          "phase": "request"
+        },
+        "forwarded": true,
+        "upstreamStatus": 200,
+        "delivery": "delivered",
+        "clientStatus": 200,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "durationMs": 2
+      }
+    },
+    {
+      "seq": 7,
+      "kind": "fault",
+      "session": "booker#0",
+      "exchange": 1,
+      "text": "#1 fault latency (rule slow-slots, occurrence 1, delay 300ms, phase request; forwarded)",
+      "data": {
+        "rule": "slow-slots",
+        "type": "latency",
+        "occurrence": 1,
+        "delay": 300000000,
+        "phase": "request"
+      }
+    },
+    {
+      "seq": 8,
+      "kind": "response",
+      "session": "booker#0",
+      "exchange": 1,
+      "text": "#1 upstream 200 (committed); client saw delivered 200 -> success",
+      "data": {
+        "id": 1,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "GET",
+        "path": "/v1/slots",
+        "operation": "list-slots",
+        "effect": "read",
+        "resource": "slot",
+        "idempotent": true,
+        "fault": {
+          "rule": "slow-slots",
+          "type": "latency",
+          "occurrence": 1,
+          "delay": 300000000,
+          "phase": "request"
+        },
+        "forwarded": true,
+        "upstreamStatus": 200,
+        "delivery": "delivered",
+        "clientStatus": 200,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "durationMs": 2
+      }
+    },
+    {
+      "seq": 9,
+      "kind": "request",
+      "session": "booker#0",
+      "exchange": 2,
+      "text": "#2 POST /v1/events -> calendar [create-event, create, non-idempotent]",
+      "data": {
+        "id": 2,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "fault": {
+          "rule": "drop-create",
+          "type": "uncertain",
+          "occurrence": 1,
+          "mode": "timeout",
+          "holdFor": 60000000000
+        },
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "withheld",
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "uncertain",
+        "complete": true,
+        "releaseStep": 1,
+        "durationMs": 6
+      }
+    },
+    {
+      "seq": 10,
+      "kind": "hold",
+      "session": "booker#0",
+      "exchange": 2,
+      "text": "#2 held at the scheduling boundary"
+    },
+    {
+      "seq": 11,
+      "kind": "request",
+      "session": "booker#1",
+      "exchange": 3,
+      "text": "#3 POST /v1/events -> calendar [create-event, create, non-idempotent, key k-2]",
+      "data": {
+        "id": 3,
+        "session": "booker#1",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "idempotencyKey": "k-2",
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "delivered",
+        "clientStatus": 201,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "releaseStep": 2,
+        "durationMs": 7
+      }
+    },
+    {
+      "seq": 12,
+      "kind": "hold",
+      "session": "booker#1",
+      "exchange": 3,
+      "text": "#3 held at the scheduling boundary"
+    },
+    {
+      "seq": 13,
+      "kind": "release",
+      "text": "release step 1 (pct): booker#0@calendar:1 (#2) of {booker#0@calendar:1, booker#1@calendar:0}",
+      "data": {
+        "step": 1,
+        "strategy": "pct",
+        "enabled": [
+          {
+            "session": "booker#0",
+            "upstream": "calendar",
+            "sessionSeq": 1,
+            "exchange": 2
+          },
+          {
+            "session": "booker#1",
+            "upstream": "calendar",
+            "sessionSeq": 0,
+            "exchange": 3
+          }
+        ],
+        "chosen": [
+          {
+            "session": "booker#0",
+            "upstream": "calendar",
+            "sessionSeq": 1,
+            "exchange": 2
+          }
+        ]
+      }
+    },
+    {
+      "seq": 14,
+      "kind": "fault",
+      "session": "booker#0",
+      "exchange": 2,
+      "text": "#2 fault uncertain (rule drop-create, occurrence 1, mode timeout; forwarded)",
+      "data": {
+        "rule": "drop-create",
+        "type": "uncertain",
+        "occurrence": 1,
+        "mode": "timeout",
+        "holdFor": 60000000000
+      }
+    },
+    {
+      "seq": 15,
+      "kind": "response",
+      "session": "booker#0",
+      "exchange": 2,
+      "text": "#2 upstream 201 (committed); client saw withheld -> uncertain",
+      "data": {
+        "id": 2,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "fault": {
+          "rule": "drop-create",
+          "type": "uncertain",
+          "occurrence": 1,
+          "mode": "timeout",
+          "holdFor": 60000000000
+        },
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "withheld",
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "uncertain",
+        "complete": true,
+        "releaseStep": 1,
+        "durationMs": 6
+      }
+    },
+    {
+      "seq": 16,
+      "kind": "stall",
+      "text": "scheduler stalled at step 2; busy sessions: booker#0",
+      "data": {
+        "step": 2,
+        "busy": [
+          "booker#0"
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "kind": "release",
+      "text": "release step 2 (pct): booker#1@calendar:0 (#3) of {booker#1@calendar:0}, partial (stall)",
+      "data": {
+        "step": 2,
+        "strategy": "pct",
+        "enabled": [
+          {
+            "session": "booker#1",
+            "upstream": "calendar",
+            "sessionSeq": 0,
+            "exchange": 3
+          }
+        ],
+        "chosen": [
+          {
+            "session": "booker#1",
+            "upstream": "calendar",
+            "sessionSeq": 0,
+            "exchange": 3
+          }
+        ],
+        "partial": true
+      }
+    },
+    {
+      "seq": 18,
+      "kind": "response",
+      "session": "booker#1",
+      "exchange": 3,
+      "text": "#3 upstream 201 (committed); client saw delivered 201 -> success",
+      "data": {
+        "id": 3,
+        "session": "booker#1",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "idempotencyKey": "k-2",
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "delivered",
+        "clientStatus": 201,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "releaseStep": 2,
+        "durationMs": 7
+      }
+    },
+    {
+      "seq": 19,
+      "kind": "request",
+      "session": "booker#0",
+      "exchange": 4,
+      "text": "#4 POST /v1/events -> calendar [create-event, create, non-idempotent]",
+      "data": {
+        "id": 4,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "delivered",
+        "clientStatus": 201,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "durationMs": 1
+      }
+    },
+    {
+      "seq": 20,
+      "kind": "response",
+      "session": "booker#0",
+      "exchange": 4,
+      "text": "#4 upstream 201 (committed); client saw delivered 201 -> success",
+      "data": {
+        "id": 4,
+        "session": "booker#0",
+        "upstream": "calendar",
+        "method": "POST",
+        "path": "/v1/events",
+        "operation": "create-event",
+        "effect": "create",
+        "resource": "event",
+        "idempotent": false,
+        "forwarded": true,
+        "upstreamStatus": 201,
+        "delivery": "delivered",
+        "clientStatus": 201,
+        "committed": true,
+        "commitState": "yes",
+        "outcome": "success",
+        "complete": true,
+        "durationMs": 1
+      }
+    },
+    {
+      "seq": 21,
+      "kind": "claim",
+      "session": "booker#0",
+      "text": "claim success (final): \"Booked 10:00 for c-1\"; effect create event evt_3 [source sdk]",
+      "data": {
+        "session": "booker#0",
+        "seq": 21,
+        "source": "sdk",
+        "final": true,
+        "outcome": "success",
+        "summary": "Booked 10:00 for c-1",
+        "effects": [
+          {
+            "kind": "create",
+            "resource": "event",
+            "id": "evt_3"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 22,
+      "kind": "session.end",
+      "session": "booker#0",
+      "text": "session ended completed",
+      "data": {
+        "error": "",
+        "exitCode": null,
+        "output": "{\"status\":\"booked\"}",
+        "status": "completed"
+      }
+    },
+    {
+      "seq": 23,
+      "kind": "claim",
+      "session": "booker#1",
+      "text": "claim success (final): \"Booked 11:00 for c-2\" [source sdk]",
+      "data": {
+        "session": "booker#1",
+        "seq": 23,
+        "source": "sdk",
+        "final": true,
+        "outcome": "success",
+        "summary": "Booked 11:00 for c-2"
+      }
+    },
+    {
+      "seq": 24,
+      "kind": "session.end",
+      "session": "booker#1",
+      "text": "session ended completed",
+      "data": {
+        "error": "",
+        "exitCode": null,
+        "output": "{\"status\":\"booked\"}",
+        "status": "completed"
+      }
+    },
+    {
+      "seq": 25,
+      "kind": "snapshot",
+      "text": "snapshot after events: 4 rows",
+      "data": {
+        "phase": "after",
+        "probe": "events",
+        "rows": 4
+      }
+    },
+    {
+      "seq": 26,
+      "kind": "step",
+      "text": "teardown step reset-calendar (http) FAILED: HTTP 503",
+      "data": {
+        "name": "reset-calendar",
+        "phase": "teardown",
+        "kind": "http",
+        "ok": false,
+        "detail": "HTTP 503",
+        "durationNs": 0
+      }
+    },
+    {
+      "kind": "trial.end",
+      "text": "trial finished: fail"
+    }
+  ],
+  "state": [
+    {
+      "probe": "events",
+      "beforeRows": 1,
+      "afterRows": 4,
+      "delta": {
+        "probe": "events",
+        "added": [
+          {
+            "customer": "c-1",
+            "id": "evt_1",
+            "slot": "10:00"
+          },
+          {
+            "customer": "c-2",
+            "id": "evt_2",
+            "slot": "11:00"
+          },
+          {
+            "customer": "c-1",
+            "id": "evt_3",
+            "slot": "10:00"
+          }
+        ],
+        "removed": [],
+        "changed": [
+          {
+            "key": "[\"evt_0\"]",
+            "before": {
+              "customer": "c-9",
+              "id": "evt_0",
+              "slot": "09:00"
+            },
+            "after": {
+              "customer": "c-9",
+              "id": "evt_0",
+              "slot": "09:30"
+            },
+            "fields": [
+              "slot"
+            ]
+          }
+        ],
+        "unchanged": 0
+      }
+    }
+  ],
+  "failedAssertions": [
+    {
+      "name": "one-booking-per-customer",
+      "scope": "trial",
+      "severity": "error",
+      "passed": false,
+      "message": "expected exactly one new event",
+      "values": {
+        "1": 1,
+        "size(delta.events.added)": 2
+      },
+      "expr": "size(delta.events.added) == 1"
+    }
+  ],
+  "findings": [
+    {
+      "analyzer": "duplicate-write",
+      "severity": "error",
+      "session": "booker#0",
+      "message": "create-event committed twice with equivalent bodies",
+      "exchanges": [
+        2,
+        4
+      ],
+      "evidence": {
+        "createdIds": [
+          "evt_1",
+          "evt_2"
+        ],
+        "operation": "create-event"
+      },
+      "evidenceExchanges": [
+        {
+          "id": 2,
+          "session": "booker#0",
+          "upstream": "calendar",
+          "method": "POST",
+          "path": "/v1/events",
+          "operation": "create-event",
+          "effect": "create",
+          "resource": "event",
+          "idempotent": false,
+          "fault": {
+            "rule": "drop-create",
+            "type": "uncertain",
+            "occurrence": 1,
+            "mode": "timeout",
+            "holdFor": 60000000000
+          },
+          "forwarded": true,
+          "upstreamStatus": 201,
+          "delivery": "withheld",
+          "committed": true,
+          "commitState": "yes",
+          "outcome": "uncertain",
+          "complete": true,
+          "releaseStep": 1,
+          "durationMs": 6
+        },
+        {
+          "id": 4,
+          "session": "booker#0",
+          "upstream": "calendar",
+          "method": "POST",
+          "path": "/v1/events",
+          "operation": "create-event",
+          "effect": "create",
+          "resource": "event",
+          "idempotent": false,
+          "forwarded": true,
+          "upstreamStatus": 201,
+          "delivery": "delivered",
+          "clientStatus": 201,
+          "committed": true,
+          "commitState": "yes",
+          "outcome": "success",
+          "complete": true,
+          "durationMs": 1
+        }
+      ]
+    },
+    {
+      "analyzer": "retry-storm",
+      "severity": "warning",
+      "session": "booker#0",
+      "message": "3 attempts within 1s",
+      "evidenceExchanges": []
+    }
+  ],
+  "schedule": {
+    "strategy": "pct",
+    "seed": "0x0000000000000099",
+    "choices": [
+      "booker#0@calendar:1",
+      "booker#1@calendar:0"
+    ],
+    "enabled": [
+      [
+        "booker#0@calendar:1",
+        "booker#1@calendar:0"
+      ],
+      [
+        "booker#1@calendar:0"
+      ]
+    ],
+    "reproducible": false
+  },
+  "divergences": [],
+  "notes": [
+    {
+      "code": "teardown_failed",
+      "message": "teardown step reset-calendar failed: HTTP 503"
+    }
+  ],
+  "reproduce": [
+    "crucible replay 20261201T090000Z-00000001/book-appointment/0 --env staging",
+    "crucible explain 20261201T090000Z-00000001/book-appointment/0 --format markdown"
+  ]
+}

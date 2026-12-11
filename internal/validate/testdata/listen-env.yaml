@@ -1,0 +1,22 @@
+apiVersion: crucible/v1alpha1
+kind: Environment
+metadata:
+  name: staging
+spec:
+  designation: staging
+  proxy:
+    attribution: header
+  upstreams:
+    - name: calendar
+      url: http://127.0.0.1:18250
+      listen: 127.0.0.1:18298
+    - name: billing
+      url: http://127.0.0.1:18252
+      listen: 0.0.0.0:18298
+    - name: llm
+      url: http://127.0.0.1:18251
+      kind: llm
+      listen: 127.0.0.1:0
+  target:
+    http:
+      url: http://127.0.0.1:18260

@@ -1,0 +1,85 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: go (lint and test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # A throwaway server reachable only from this job; no password to leak.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      CRUCIBLE_TEST_PG: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      # sdk/python/hostcontract drives the Python SDK through the Go plugin
+      # host; it needs uv, and must fail rather than skip when uv is missing.
+      CRUCIBLE_TEST_REQUIRE_UV: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
+      - name: Build
+        run: go build ./...
+      - name: Lint (gofmt, go vet, staticcheck)
+        run: make lint
+      - name: Module files are tidy
+        run: make tidy-check
+      # The race detector needs cgo; the make target enables it.
+      - name: Test with the race detector
+        run: make test-race
+
+  python:
+    name: python (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [sdk/python, examples/booking/agent]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.project }}/uv.lock
+      - name: Install the locked environment
+        run: uv sync --locked
+      - name: Ruff
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+      - name: Mypy
+        run: uv run --locked mypy
+      - name: Pytest
+        run: uv run --locked pytest -q

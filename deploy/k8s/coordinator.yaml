@@ -1,0 +1,125 @@
+# The coordinator serves HTTPS: bearer tokens cross the cluster network.
+# The certificate and key come from the kubernetes.io/tls Secret
+# crucible-coordinator-tls (tls.crt, tls.key, and ca.crt for the workers; for
+# example issued by cert-manager), whose SANs must include
+# crucible-coordinator and crucible-coordinator.crucible.svc. The certificate
+# is read at start: restart the Deployment after it rotates
+# (kubectl -n crucible rollout restart deployment/crucible-coordinator).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crucible-coordinator
+  namespace: crucible
+  labels:
+    app.kubernetes.io/name: crucible-coordinator
+    app.kubernetes.io/part-of: crucible
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crucible-coordinator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crucible-coordinator
+        app.kubernetes.io/part-of: crucible
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: coordinator
+          image: crucible:0.1.0
+          args: ["coordinator"]
+          ports:
+            - name: https
+              containerPort: 18200
+          env:
+            - name: CRUCIBLE_LISTEN_ADDR
+              value: 0.0.0.0:18200
+            - name: CRUCIBLE_LOG_FORMAT
+              value: json
+            - name: CRUCIBLE_TLS_CERT_FILE
+              value: /etc/crucible/tls/tls.crt
+            - name: CRUCIBLE_TLS_KEY_FILE
+              value: /etc/crucible/tls/tls.key
+            - name: CRUCIBLE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: crucible-secrets
+                  key: database-url
+            - name: CRUCIBLE_COORDINATOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crucible-secrets
+                  key: coordinator-token
+            - name: CRUCIBLE_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crucible-secrets
+                  key: worker-token
+          # The kubelet does not verify the certificate of an HTTPS probe.
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /readyz
+              port: https
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: tls
+              mountPath: /etc/crucible/tls
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: tls
+          secret:
+            secretName: crucible-coordinator-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crucible-coordinator
+  namespace: crucible
+  labels:
+    app.kubernetes.io/name: crucible-coordinator
+    app.kubernetes.io/part-of: crucible
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: crucible-coordinator
+  ports:
+    - name: https
+      port: 18200
+      targetPort: https

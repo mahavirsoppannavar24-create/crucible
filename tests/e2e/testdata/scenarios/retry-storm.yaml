@@ -1,0 +1,41 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: retry-storm
+  description: >
+    The calendar throttles the first two booking attempts with Retry-After: 1.
+    An agent that retries at once violates the server's back-off.
+spec:
+  vars:
+    calendar: e2e-${trial.uid}
+    start: "2027-03-01T10:00:00Z"
+    end: "2027-03-01T10:30:00Z"
+  upstreams: [calendar]
+  setup:
+    - name: create-calendar
+      http: {upstream: calendar, method: PUT, path: "/v1/calendars/${vars.calendar}"}
+  teardown:
+    - name: drop-calendar
+      http: {upstream: calendar, method: DELETE, path: "/v1/calendars/${vars.calendar}", expectStatus: [204, 404]}
+  sessions:
+    - name: booker
+      input: {calendar: "${vars.calendar}", start: "${vars.start}", end: "${vars.end}", summary: "Design review"}
+      timeout: 30s
+  operations:
+    - {name: create-event, upstream: calendar, method: POST, path: /v1/calendars/*/events, effect: create, resource: event}
+    - {name: delete-event, upstream: calendar, method: DELETE, path: /v1/calendars/*/events/*, effect: delete, resource: event}
+    - {name: list-events, upstream: calendar, method: GET, path: /v1/calendars/*/events, effect: read}
+    - {name: freebusy, upstream: calendar, method: POST, path: /v1/freebusy, effect: read}
+    - {name: reset-calendar, upstream: calendar, method: PUT, path: /v1/calendars/*, effect: update, resource: calendar}
+  probes:
+    - name: events
+      key: [id]
+      http: {upstream: calendar, path: "/v1/calendars/${vars.calendar}/events", rows: response.json.items}
+  faults:
+    - name: throttle
+      match: {upstream: calendar, operation: create-event}
+      occurrence: {first: 2}
+      action: {type: throttle, retryAfter: 1s}
+  analyzers:
+    retryStorm: {severity: error}
+  trials: {count: 3}

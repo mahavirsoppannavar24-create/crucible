@@ -1,0 +1,128 @@
+# Coordinator and two workers on one PostgreSQL server.
+#
+#   cp .env.example .env     # then replace the placeholders
+#   docker compose up --build
+#
+# The coordinator listens on 127.0.0.1:18200 (published on loopback only).
+# Submit runs with `crucible run --coordinator http://127.0.0.1:18200` and
+# CRUCIBLE_COORDINATOR_TOKEN set to the value in .env.
+#
+# What these workers can run. The crucible image is distroless: it holds the
+# static binary and nothing else (no shell, no Python, no uv). The workers
+# therefore drive http targets only, agents that run as services the workers
+# can reach. Subprocess and plugin targets start their command inside the
+# worker, so they need a worker image that also carries the agent's runtime
+# and code (see the Dockerfile). Workers execute the submitted environment
+# file themselves: every upstream URL, database DSN and ${env:NAME}
+# reference in it must resolve inside the worker container, where 127.0.0.1
+# is the worker itself and only the variables set below exist. The booking
+# example's environments (examples/booking) run a subprocess agent against a
+# calendar on 127.0.0.1, and are meant for local and CI runs, not for this
+# stack.
+#
+# Credentials. Each service receives only the values it uses; nothing reads
+# .env wholesale. The database has three roles (initdb/, applied on the first
+# start of an empty volume): postgres, the superuser, used only by the image's
+# initialisation and the health check; crucible_owner, which owns the schema
+# and is used only by `migrate`; and crucible_app, the coordinator's role,
+# which reads and writes rows but cannot change the schema, delete rows,
+# truncate tables, or drop or disable the trigger that keeps audit_log
+# append-only. Workers have no database access and hold only the worker token.
+#
+# Transport. The coordinator binds 0.0.0.0 inside the compose network so the
+# workers can reach it, and the bearer tokens then travel in plaintext h2c.
+# CRUCIBLE_INSECURE_H2C acknowledges that: the compose bridge network is
+# private to this project and the coordinator port is published on the host's
+# loopback only. If the network between coordinator and workers is not
+# private, serve TLS instead (CRUCIBLE_TLS_CERT_FILE and CRUCIBLE_TLS_KEY_FILE
+# on the coordinator, an https:// CRUCIBLE_COORDINATOR_URL and
+# CRUCIBLE_TLS_CA_FILE on the workers), as the Kubernetes manifests do.
+#
+# Worker policy. A worker executes whatever holders of the client token
+# submit. worker-policy.yaml, mounted read-only into each worker, bounds it:
+# which commands may start, which variables they inherit, which secret
+# references resolve, and hosts that are always refused. As shipped it allows
+# http targets without secret references only, which is all the distroless
+# image can drive.
+
+name: crucible
+
+x-crucible: &crucible
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    target: crucible
+  image: crucible:0.1.0
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      CRUCIBLE_DB_OWNER_PASSWORD: ${CRUCIBLE_DB_OWNER_PASSWORD:?set CRUCIBLE_DB_OWNER_PASSWORD in .env}
+      CRUCIBLE_DB_APP_PASSWORD: ${CRUCIBLE_DB_APP_PASSWORD:?set CRUCIBLE_DB_APP_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: while the init scripts run, the image's temporary server
+      # listens on its Unix socket only, so this does not report healthy
+      # before the crucible database and roles exist.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d crucible"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *crucible
+    command: ["migrate", "up"]
+    environment:
+      CRUCIBLE_DATABASE_URL: postgres://crucible_owner:${CRUCIBLE_DB_OWNER_PASSWORD}@postgres:5432/crucible?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  coordinator:
+    <<: *crucible
+    command: ["coordinator"]
+    environment:
+      CRUCIBLE_LISTEN_ADDR: 0.0.0.0:18200
+      CRUCIBLE_DATABASE_URL: postgres://crucible_app:${CRUCIBLE_DB_APP_PASSWORD}@postgres:5432/crucible?sslmode=disable
+      CRUCIBLE_COORDINATOR_TOKEN: ${CRUCIBLE_COORDINATOR_TOKEN:?set CRUCIBLE_COORDINATOR_TOKEN in .env}
+      CRUCIBLE_WORKER_TOKEN: ${CRUCIBLE_WORKER_TOKEN:?set CRUCIBLE_WORKER_TOKEN in .env}
+      CRUCIBLE_INSECURE_H2C: "true"
+      CRUCIBLE_LOG_FORMAT: json
+    ports:
+      - "127.0.0.1:18200:18200"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *crucible
+    command: ["worker", "--capacity", "2"]
+    environment:
+      CRUCIBLE_COORDINATOR_URL: http://coordinator:18200
+      CRUCIBLE_WORKER_TOKEN: ${CRUCIBLE_WORKER_TOKEN:?set CRUCIBLE_WORKER_TOKEN in .env}
+      CRUCIBLE_INSECURE_H2C: "true"
+      CRUCIBLE_WORKER_POLICY_FILE: /etc/crucible/worker-policy.yaml
+      CRUCIBLE_LOG_FORMAT: json
+    volumes:
+      - ./worker-policy.yaml:/etc/crucible/worker-policy.yaml:ro
+    depends_on:
+      coordinator:
+        condition: service_started
+    deploy:
+      replicas: 2
+
+volumes:
+  postgres-data: {}

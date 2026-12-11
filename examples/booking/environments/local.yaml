@@ -1,0 +1,42 @@
+apiVersion: crucible/v1alpha1
+kind: Environment
+metadata:
+  name: local
+  description: Calendar service and database on this machine; real Anthropic API.
+spec:
+  # Every address below is resolved where the trial executes: by `crucible run`
+  # locally, or by the worker that leases it in a distributed run. The agent
+  # is a uv-managed subprocess, so workers need uv, Python and this directory;
+  # the distroless worker image in deploy/ has none of them and drives http
+  # targets only.
+  designation: development
+  upstreams:
+    - name: calendar
+      url: http://127.0.0.1:18250
+      inject: {env: [CALENDAR_URL]}
+    - name: llm
+      url: https://api.anthropic.com
+      kind: llm
+      designation: model-provider
+      inject: {env: [ANTHROPIC_BASE_URL]}
+  databases:
+    - name: calendar_db
+      driver: postgres
+      dsn: ${env:CALENDAR_DATABASE_URL}
+  target:
+    subprocess:
+      # Run from examples/booking. The strategy and model come from the
+      # caller's environment, so one scenario file measures both strategies:
+      #   BOOKING_AGENT_STRATEGY=naive crucible run ...
+      command: [uv, run, --locked, --project, agent, booking-agent]
+      env:
+        # Shorter than the fault's holdFor, so an uncertain create is seen by
+        # the agent as a timeout.
+        BOOKING_AGENT_CALENDAR_TIMEOUT: "3"
+        # A secret reference rather than inheritEnv: Crucible resolves it
+        # before anything is contacted (a missing key is a configuration
+        # error naming the variable) and redacts its value everywhere.
+        ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
+      inheritEnv: [BOOKING_AGENT_MODEL, BOOKING_AGENT_STRATEGY, HOME, PATH]
+  redaction:
+    headers: [Authorization, X-Api-Key]

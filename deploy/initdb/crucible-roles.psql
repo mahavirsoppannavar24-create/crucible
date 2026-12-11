@@ -1,0 +1,46 @@
+-- Roles and database for Crucible's coordinator, with the schema owner kept
+-- apart from the role the coordinator runs as.
+--
+--   owner_role  owns the database and its schema; only `crucible migrate up`
+--               connects as it.
+--   app_role    the coordinator's role: it reads and writes rows but owns
+--               nothing, so it cannot alter or drop tables, drop or disable
+--               the audit_log_immutable trigger, or truncate audit_log, and it
+--               has no DELETE privilege. That keeps audit_log append-only even
+--               against the process that writes it.
+--
+-- Run once as a superuser, with psql variables database, owner_role,
+-- owner_password, app_role and app_password, for example:
+--
+--   psql -v ON_ERROR_STOP=1 -v database=crucible \
+--     -v owner_role=crucible_owner -v "owner_password=$OWNER_PASSWORD" \
+--     -v app_role=crucible_app -v "app_password=$APP_PASSWORD" \
+--     -f crucible-roles.psql
+--
+-- docker-compose.yml runs it through 10-crucible-roles.sh; the extension
+-- .psql keeps the postgres image from also running it on its own.
+
+\set ON_ERROR_STOP on
+
+CREATE ROLE :"owner_role" LOGIN PASSWORD :'owner_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE :"app_role" LOGIN PASSWORD :'app_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+
+CREATE DATABASE :"database" OWNER :"owner_role";
+REVOKE ALL ON DATABASE :"database" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"database" TO :"app_role";
+
+\connect :"database"
+
+-- The public schema belongs to the database owner (PostgreSQL 15 and later);
+-- nobody else may create objects in it.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO :"app_role";
+
+-- Privileges on everything the migrations create. The coordinator never
+-- deletes rows: results, attempts and audit records are kept.
+ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE ON TABLES TO :"app_role";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" IN SCHEMA public
+    GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"app_role";

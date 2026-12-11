@@ -1,0 +1,113 @@
+# Workers lease trials from the coordinator and execute them in this pod.
+#
+# The crucible image is distroless (the static binary only), so these workers
+# drive http targets only. Subprocess and plugin targets start their command
+# inside the worker and need an image that also contains the agent's runtime
+# and code (see deploy/Dockerfile). The environment files submitted to the
+# coordinator are executed here: their upstream URLs, database DSNs and
+# ${env:NAME} references must resolve inside this pod, which receives only the
+# variables below. Give secrets those files reference their own Secret; the
+# coordinator's database URL and client token stay out of this pod.
+#
+# The worker policy (ConfigMap crucible-worker-policy below) bounds what a
+# submitted task may do here: which commands start, which variables they
+# inherit, which secret references resolve, and hosts that are always
+# refused. Every list except denyHosts is an allow-list; as shipped it
+# accepts http targets without secret references only. Extend it together
+# with the image and the Secrets the workers carry.
+#
+# The coordinator is reached over HTTPS and verified against ca.crt of the
+# crucible-coordinator-tls Secret; only that key is mounted here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crucible-worker-policy
+  namespace: crucible
+  labels:
+    app.kubernetes.io/name: crucible-worker
+    app.kubernetes.io/part-of: crucible
+data:
+  worker-policy.yaml: |
+    commands: []
+    inheritEnv: []
+    secrets:
+      env: []
+      files: []
+    denyHosts: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crucible-worker
+  namespace: crucible
+  labels:
+    app.kubernetes.io/name: crucible-worker
+    app.kubernetes.io/part-of: crucible
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crucible-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crucible-worker
+        app.kubernetes.io/part-of: crucible
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: crucible:0.1.0
+          args: ["worker", "--capacity", "2"]
+          env:
+            - name: CRUCIBLE_COORDINATOR_URL
+              value: https://crucible-coordinator:18200
+            - name: CRUCIBLE_TLS_CA_FILE
+              value: /etc/crucible/tls/ca.crt
+            - name: CRUCIBLE_WORKER_POLICY_FILE
+              value: /etc/crucible/policy/worker-policy.yaml
+            - name: CRUCIBLE_LOG_FORMAT
+              value: json
+            - name: CRUCIBLE_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crucible-secrets
+                  key: worker-token
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: coordinator-ca
+              mountPath: /etc/crucible/tls
+              readOnly: true
+            - name: policy
+              mountPath: /etc/crucible/policy
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: coordinator-ca
+          secret:
+            secretName: crucible-coordinator-tls
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: policy
+          configMap:
+            name: crucible-worker-policy

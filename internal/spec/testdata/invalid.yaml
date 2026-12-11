@@ -1,0 +1,15 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: Not_Valid
+spec:
+  upstreams: [calendar]
+  sessions:
+    - name: agent
+  faults:
+    - name: f
+      match: {upstream: billing}
+      occurrence: {nth: 1, always: true}
+      action: {type: error, delay: 1s}
+  trials:
+    sequential: {p0: 0.5, p1: 0.9}

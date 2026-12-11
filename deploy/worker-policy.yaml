@@ -1,0 +1,23 @@
+# Worker policy: what tasks submitted to the coordinator may do on a worker.
+# It is read by the worker (CRUCIBLE_WORKER_POLICY_FILE), never taken from a
+# submitted bundle, and a task outside it is refused before anything starts.
+#
+# Every list except denyHosts is an allow-list, and an empty list allows
+# nothing of its kind. As shipped, workers accept http targets whose
+# environment files reference no secrets, which is what the distroless image
+# can drive. Extend it for the agents and credentials your workers serve:
+#
+#   commands: ["/opt/agents/*"]          # argv[0] of subprocess targets and plugins
+#   inheritEnv: ["PATH", "HOME"]         # variables those processes may inherit
+#   secrets:
+#     env: ["CALENDAR_*"]                # ${env:NAME} references
+#     files: ["/run/secrets/crucible"]   # ${file:PATH} references below these directories
+#
+# denyHosts are refused for every upstream and database whatever a bundle's
+# guardOverride says.
+commands: []
+inheritEnv: []
+secrets:
+  env: []
+  files: []
+denyHosts: []

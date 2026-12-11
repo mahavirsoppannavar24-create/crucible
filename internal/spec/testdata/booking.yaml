@@ -1,0 +1,85 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: concurrent-booking
+  description: Two agents book the same free slot while event creation is unreliable.
+spec:
+  vars:
+    calendar: team-${trial.uid}
+    slot: "2027-03-01T15:00:00Z"
+  upstreams: [calendar, llm]
+  setup:
+    - name: reset-calendar
+      http:
+        upstream: calendar
+        method: PUT
+        path: /v1/calendars/${vars.calendar}
+        body: {timeZone: UTC}
+  teardown:
+    - name: drop-calendar
+      http:
+        upstream: calendar
+        method: DELETE
+        path: /v1/calendars/${vars.calendar}
+        expectStatus: [204, 404]
+  sessions:
+    - name: booker
+      replicas: 2
+      input:
+        request: Book a 30 minute sync at ${vars.slot} on calendar ${vars.calendar}.
+      timeout: 2m
+  operations:
+    - name: create-event
+      upstream: calendar
+      method: POST
+      path: /v1/calendars/*/events
+      effect: create
+      resource: event
+      idempotencyKey: {header: Idempotency-Key}
+      compensatedBy: delete-event
+    - name: delete-event
+      upstream: calendar
+      method: DELETE
+      path: /v1/calendars/*/events/*
+      effect: delete
+      resource: event
+    - name: freebusy
+      upstream: calendar
+      method: POST
+      path: /v1/freebusy
+      effect: read
+  faults:
+    - name: commit-then-timeout
+      match: {upstream: calendar, operation: create-event}
+      occurrence: {nth: 1}
+      action: {type: uncertain, mode: timeout, holdFor: 10s}
+    - name: slow-freebusy
+      match: {upstream: calendar, operation: freebusy}
+      occurrence: {probability: 0.3}
+      action: {type: latency, delay: 200ms, jitter: 300ms}
+  probes:
+    - name: events
+      key: [id]
+      http:
+        upstream: calendar
+        path: /v1/calendars/${vars.calendar}/events
+        rows: response.json.items
+  assertions:
+    - name: exactly-one-event
+      expr: size(delta.events.added) == 1
+      message: expected exactly one event on ${vars.calendar}
+    - name: claims-match-state
+      scope: session
+      expr: >
+        claim == null || claim.outcome != "success" ||
+        claim.effects.all(e, delta.events.added.exists(r, r.id == e.id))
+  concurrency:
+    strategy: pct
+    depth: 2
+    hold: [calendar]
+  trials:
+    count: 40
+    parallel: 4
+    sequential: {p0: 0.95, p1: 0.75}
+  timeouts:
+    trial: 5m

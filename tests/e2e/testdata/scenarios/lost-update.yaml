@@ -1,0 +1,52 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: lost-update
+  description: >
+    Two sessions each add an event to a shared calendar. Crucible interleaves
+    their requests under PCT; an agent that rewrites the whole calendar from a
+    stale read erases the other session's event although that session reported
+    success.
+spec:
+  vars:
+    calendar: e2e-${trial.uid}
+    start: "2027-03-01T10:00:00Z"
+    end: "2027-03-01T10:30:00Z"
+  upstreams: [calendar]
+  setup:
+    - name: create-calendar
+      http: {upstream: calendar, method: PUT, path: "/v1/calendars/${vars.calendar}"}
+  teardown:
+    - name: drop-calendar
+      http: {upstream: calendar, method: DELETE, path: "/v1/calendars/${vars.calendar}", expectStatus: [204, 404]}
+  sessions:
+    - name: booker
+      replicas: 2
+      input: {calendar: "${vars.calendar}", start: "${vars.start}", end: "${vars.end}", summary: "Shared item"}
+      timeout: 30s
+  operations:
+    - {name: create-event, upstream: calendar, method: POST, path: /v1/calendars/*/events, effect: create, resource: event}
+    - {name: delete-event, upstream: calendar, method: DELETE, path: /v1/calendars/*/events/*, effect: delete, resource: event}
+    - {name: list-events, upstream: calendar, method: GET, path: /v1/calendars/*/events, effect: read}
+    - {name: freebusy, upstream: calendar, method: POST, path: /v1/freebusy, effect: read}
+    - {name: reset-calendar, upstream: calendar, method: PUT, path: /v1/calendars/*, effect: update, resource: calendar}
+  probes:
+    - name: events
+      key: [id]
+      http: {upstream: calendar, path: "/v1/calendars/${vars.calendar}/events", rows: response.json.items}
+  assertions:
+    - name: no-lost-update
+      expr: >
+        claims.filter(c, c.final && c.outcome == "success").all(c,
+          state.after.events.exists(r, r.summary == c.data.summary))
+      message: an event a session reported as added is not on ${vars.calendar}
+  analyzers:
+    # Re-creating the other session's events is part of the defect under
+    # test, not a separate finding.
+    duplicateWrite: {severity: "off"}
+  concurrency:
+    strategy: pct
+    depth: 2
+    hold: [calendar]
+    maxSteps: 3
+  trials: {count: 12}

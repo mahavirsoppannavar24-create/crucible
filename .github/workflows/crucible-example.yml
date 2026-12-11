@@ -1,0 +1,244 @@
+# Runs Crucible against the booking example and compares the result with the
+# last successful run on main.
+#
+# The model API key is a repository secret. Pull requests from forks do not
+# receive it; the job then skips the run and says so instead of failing.
+#
+# The job's exit status follows the crucible exit codes: 0 verified, 1 a
+# scenario failed or a regression was found, 2 invalid usage or specification,
+# 3 the guard refused, 4 infrastructure, 5 inconclusive.
+
+name: crucible-example
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - cmd/**
+      - internal/**
+      - examples/booking/**
+      - go.mod
+      - go.sum
+      - .github/workflows/crucible-example.yml
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: Booking agent strategy to measure
+        type: choice
+        options: [safe, naive]
+        default: safe
+      trials:
+        description: Maximum trials per scenario
+        type: string
+        default: "20"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: crucible-example-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      BOOKING_AGENT_STRATEGY: ${{ inputs.strategy || 'safe' }}
+      CALENDAR_DATABASE_URL: postgres://postgres@127.0.0.1:5432/crucible_booking?sslmode=disable
+      CALENDAR_LISTEN: 127.0.0.1:18250
+      CRUCIBLE_RUN_DIR: ${{ github.workspace }}/.crucible-ci/runs
+      CRUCIBLE_LOG_FORMAT: json
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for the model API key
+        id: gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            message="The ANTHROPIC_API_KEY secret is not available to this run, so the booking example was not executed. Pull requests from forks never receive repository secrets."
+            echo "::notice title=crucible-example skipped::$message"
+            {
+              echo "### crucible-example skipped"
+              echo
+              echo "$message"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-go@v7
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: examples/booking/agent/uv.lock
+
+      - name: Install the agent environment
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: examples/booking/agent
+        run: uv sync --locked
+
+      - name: Build crucible and the example calendar
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          mkdir -p bin
+          CGO_ENABLED=0 go build -trimpath -o bin/crucible ./cmd/crucible
+          CGO_ENABLED=0 go build -trimpath -o bin/calendar ./examples/booking/calendar
+
+      - name: Create the calendar database
+        if: steps.gate.outputs.enabled == 'true'
+        run: psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE crucible_booking"
+
+      - name: Start the calendar service
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          ./bin/calendar > calendar.log 2>&1 &
+          echo $! > calendar.pid
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18250/readyz > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the calendar service did not become ready" >&2
+          cat calendar.log >&2
+          exit 1
+
+      - name: Find the baseline run
+        id: baseline
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/crucible-example.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run_id" ]; then
+            echo "No successful run on main yet; the comparison is skipped."
+          else
+            echo "Baseline: workflow run $run_id"
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download the baseline report
+        id: download
+        if: steps.gate.outputs.enabled == 'true' && steps.baseline.outputs.run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: crucible-example-run
+          path: baseline
+          run-id: ${{ steps.baseline.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Run the scenarios
+        id: run
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: examples/booking
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TRIALS: ${{ inputs.trials || '10' }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/bin/crucible" run --env ci --trials "$TRIALS" \
+            --report json,junit,markdown --label "ci-${GITHUB_RUN_ID}"
+          code=$?
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          candidate=$(ls -1dt "$CRUCIBLE_RUN_DIR"/*/ 2>/dev/null | head -n 1)
+          echo "candidate=${candidate%/}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Compare with the baseline
+        id: compare
+        if: >-
+          steps.gate.outputs.enabled == 'true' &&
+          steps.download.outcome == 'success' &&
+          steps.run.outputs.candidate != ''
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/bin/crucible" compare baseline "${{ steps.run.outputs.candidate }}" > compare.txt 2>&1
+          code=$?
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Write the job summary
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: |
+          {
+            echo "## Booking example (strategy: ${BOOKING_AGENT_STRATEGY})"
+            echo
+            report="${{ steps.run.outputs.candidate }}/report.md"
+            if [ -f "$report" ]; then
+              cat "$report"
+            else
+              echo "No report was produced (crucible run exit code: ${{ steps.run.outputs.exit_code }})."
+            fi
+            echo
+            echo "## Comparison with the last successful run on main"
+            echo
+            if [ -f compare.txt ]; then
+              echo '```text'
+              cat compare.txt
+              echo '```'
+            elif [ -z "${{ steps.baseline.outputs.run_id }}" ]; then
+              echo "No successful run on main to compare with yet."
+            else
+              echo "The baseline artifact could not be downloaded; the comparison was skipped."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the run directory
+        if: always() && steps.gate.outputs.enabled == 'true' && steps.run.outputs.candidate != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: crucible-example-run
+          path: ${{ steps.run.outputs.candidate }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Stop the calendar service
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: |
+          if [ -f calendar.pid ]; then kill "$(cat calendar.pid)" 2>/dev/null || true; fi
+          if [ -f calendar.log ]; then tail -n 50 calendar.log; fi
+
+      - name: Fail the job on crucible's exit status
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: |
+          run_code="${{ steps.run.outputs.exit_code }}"
+          compare_code="${{ steps.compare.outputs.exit_code }}"
+          if [ -z "$run_code" ]; then
+            echo "crucible run did not complete" >&2
+            exit 4
+          fi
+          if [ "$run_code" != "0" ]; then
+            echo "crucible run exited with status $run_code" >&2
+            exit "$run_code"
+          fi
+          if [ -n "$compare_code" ] && [ "$compare_code" != "0" ]; then
+            echo "crucible compare exited with status $compare_code" >&2
+            exit "$compare_code"
+          fi

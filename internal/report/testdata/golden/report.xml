@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="crucible 20261201T090000Z-0000abcd" tests="37" failures="7" errors="2" skipped="4" time="61.080">
+  <testsuite name="cancel-appointment" tests="17" failures="0" errors="0" skipped="2" time="24.000" timestamp="2026-12-01T09:00:00">
+    <properties>
+      <property name="run" value="20261201T090000Z-0000abcd"></property>
+      <property name="seed" value="0x000000000000002a"></property>
+      <property name="environment" value="ci"></property>
+      <property name="mode" value="live"></property>
+      <property name="verdict" value="pass"></property>
+      <property name="reason" value="sequential test accepted p &gt;= 0.95 after 14 trials (LLR -2.406 &lt;= -2.251)"></property>
+    </properties>
+    <testcase name="trial 0" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/0 seed 0x3f4bf9c60924d593 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/0 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/0&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 1" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/1 seed 0xe6b9288a25b71f4f attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/1 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/1&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 2" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/2 seed 0xd236cbf438565e2d attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/2 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/2&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 3" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/3 seed 0xf9566ea74ae89b57 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/3 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/3&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 4" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/4 seed 0x16e1dce998c22c63 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/4 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/4&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 5" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/5 seed 0x67d3c8411bd44c96 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/5 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/5&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 6" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/6 seed 0xd6d9865b5bfe8d4c attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/6 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/6&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 7" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/7 seed 0xf5bbfcc66be052fa attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/7 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/7&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 8" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/8 seed 0x625c6705668467d2 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/8 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/8&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 9" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/9 seed 0x06ba901b14551085 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/9 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/9&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 10" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/10 seed 0x2ce1a3780c781e8d attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/10 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/10&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 11" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/11 seed 0x97996813cd40e1b3 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/11 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/11&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 12" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/12 seed 0x70212b448936ad34 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/12 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/12&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 13" classname="cancel-appointment" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/13 seed 0xe55deb8c7fa5f5f0 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/13 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/13&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 14" classname="cancel-appointment" time="1.500">
+      <skipped message="surplus trial after the stopping decision; excluded from statistics; verdict pass"></skipped>
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/14 seed 0x98935ffd7085e2b6 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/14 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/14&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 15" classname="cancel-appointment" time="1.500">
+      <skipped message="surplus trial after the stopping decision; excluded from statistics; verdict pass"></skipped>
+      <system-out>trial 20261201T090000Z-0000abcd/cancel-appointment/15 seed 0x3462244fc5b9ec7b attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/cancel-appointment/15 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/cancel-appointment/15&#xA;</system-out>
+    </testcase>
+    <testcase name="statistical verdict" classname="cancel-appointment" time="24.000">
+      <system-out>verdict pass: sequential test accepted p &gt;= 0.95 after 14 trials (LLR -2.406 &lt;= -2.251)&#xA;valid 14, passes 14, 95% wilson interval [0.7847, 1]&#xA;stopping: sprt rule, decision accept after 14 trials&#xA;</system-out>
+    </testcase>
+  </testsuite>
+  <testsuite name="book-appointment" tests="13" failures="7" errors="0" skipped="0" time="28.080" timestamp="2026-12-01T09:00:00">
+    <properties>
+      <property name="run" value="20261201T090000Z-0000abcd"></property>
+      <property name="seed" value="0x000000000000002a"></property>
+      <property name="environment" value="ci"></property>
+      <property name="mode" value="live"></property>
+      <property name="verdict" value="fail"></property>
+      <property name="reason" value="pass rate 0.5 (6/12) &lt; minRate 0.9"></property>
+    </properties>
+    <testcase name="trial 0" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/0 seed 0xa744383ac0522e10 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/0 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/0&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 1" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/1 seed 0x69fd512c36aea2bc attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/1 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/1&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 2" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/2 seed 0x67bc0a81d755eb2b attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/2 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/2&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 3" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/3 seed 0x0e47b4081bd05efb attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/3 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/3&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 4" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/4 seed 0x1f189fa055b74c74 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/4 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/4&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 5" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/5 seed 0xc65dc859819940a3 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/5 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/5&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 6" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/6 seed 0x4cea2c8f9c64c3a7 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/6 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/6&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 7" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/7 seed 0x379467e81698209b attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/7 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/7&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 8" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/8 seed 0xc308353c677be389 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/8 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/8&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 9" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/9 seed 0xab200cce14f0b700 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/9 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/9&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 10" classname="book-appointment" time="2.340">
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/10 seed 0xdbd3ab0168d1df37 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/10 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/10&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 11" classname="book-appointment" time="2.340">
+      <failure message="assertion one-booking-per-customer failed; analyzer duplicate-write [analyzer:duplicate-write, assert:one-booking-per-customer]" type="fail">signature: analyzer:duplicate-write + assert:one-booking-per-customer&#xA;faults fired: drop-create&#xA;</failure>
+      <system-out>trial 20261201T090000Z-0000abcd/book-appointment/11 seed 0xa239e59a8888eab1 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/book-appointment/11 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/book-appointment/11&#xA;</system-out>
+    </testcase>
+    <testcase name="statistical verdict" classname="book-appointment" time="28.080">
+      <failure message="pass rate 0.5 (6/12) &lt; minRate 0.9" type="fail">6 x analyzer:duplicate-write + assert:one-booking-per-customer (trials 1, 3, 4)&#xA;</failure>
+      <system-out>verdict fail: pass rate 0.5 (6/12) &lt; minRate 0.9&#xA;valid 12, passes 6, 95% wilson interval [0.2538, 0.7462]&#xA;stopping: fixed rule, decision exhausted after 12 trials&#xA;</system-out>
+    </testcase>
+  </testsuite>
+  <testsuite name="reschedule" tests="7" failures="0" errors="2" skipped="2" time="9.000" timestamp="2026-12-01T09:00:00">
+    <properties>
+      <property name="run" value="20261201T090000Z-0000abcd"></property>
+      <property name="seed" value="0x000000000000002a"></property>
+      <property name="environment" value="ci"></property>
+      <property name="mode" value="live"></property>
+      <property name="verdict" value="inconclusive"></property>
+      <property name="reason" value="2 error trials exceed maxErrors 1"></property>
+    </properties>
+    <testcase name="trial 0" classname="reschedule" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/0 seed 0x47be60ce21cc30f6 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/0 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/0&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 1" classname="reschedule" time="1.500">
+      <error message="target unreachable" type="error">error: dial tcp 127.0.0.1:18251: connection refused&#xA;</error>
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/1 seed 0xaec05b0a28a942ca attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/1 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/1&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 2" classname="reschedule" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/2 seed 0xc5988a24399d22ba attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/2 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/2&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 3" classname="reschedule" time="1.500">
+      <skipped message="cancelled"></skipped>
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/3 seed 0x1938fd38c0364282 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/3 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/3&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 4" classname="reschedule" time="1.500">
+      <error message="target unreachable" type="error">error: dial tcp 127.0.0.1:18251: connection refused&#xA;</error>
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/4 seed 0x4b72885b374c2592 attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/4 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/4&#xA;</system-out>
+    </testcase>
+    <testcase name="trial 5" classname="reschedule" time="1.500">
+      <system-out>trial 20261201T090000Z-0000abcd/reschedule/5 seed 0x730eb1b86c578bbe attempt 1&#xA;replay: crucible replay 20261201T090000Z-0000abcd/reschedule/5 --env ci&#xA;explain: crucible explain 20261201T090000Z-0000abcd/reschedule/5&#xA;</system-out>
+    </testcase>
+    <testcase name="statistical verdict" classname="reschedule" time="9.000">
+      <skipped message="inconclusive: 2 error trials exceed maxErrors 1"></skipped>
+      <system-out>verdict inconclusive: 2 error trials exceed maxErrors 1&#xA;valid 3, passes 3, 95% wilson interval [0.4385, 1]&#xA;stopping: fixed rule, decision continue after 3 trials&#xA;unfinished: 1&#xA;</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

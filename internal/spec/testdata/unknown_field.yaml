@@ -1,0 +1,9 @@
+apiVersion: crucible/v1alpha1
+kind: Scenario
+metadata:
+  name: typo
+spec:
+  upstreams: [calendar]
+  sessions:
+    - name: agent
+      inputs: {request: hello}
